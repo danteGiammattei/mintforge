@@ -157,9 +157,9 @@ test("a seal must name a page of a tome the player has", async () => {
   const go = driver(db, pid, seeded(3));
   await refuses(go("seal", { strokes: circle() }), 400);
   await refuses(go("seal", { tome: "primer", page: "nope", strokes: circle() }), 400);
-  await refuses(go("seal", { tome: "grimoire", page: "maw", strokes: circle() }), 400);
+  await refuses(go("seal", { tome: "grimoire", page: "halo", strokes: circle() }), 400);
   db.raw.prepare(`UPDATE player_state SET tomes = '["primer","grimoire"]' WHERE player_id = ?`).run(pid);
-  assert.ok((await go("seal", { tome: "grimoire", page: "maw", strokes: circle() })).result.scroll);
+  assert.ok((await go("seal", { tome: "grimoire", page: "halo", strokes: circle() })).result.scroll);
 });
 
 /* ─── offer ───────────────────────────────────────────────────────── */

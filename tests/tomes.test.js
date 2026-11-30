@@ -43,14 +43,14 @@ test("likeness: a close copy scores high, a shaky one lower, the wrong page or a
     assert.ok(shaky < good, `${p.id} shaky ${shaky} < ${good}`);
   }
   const eye = TOME_BY_ID.primer.pages[0], tide = TOME_BY_ID.primer.pages[3];
-  assert.ok(likeness(copy(tide, 0.02), eye) < SIGIL.copy.fair, "iron is not salt");
+  assert.ok(likeness(copy(tide, 0.02), eye) < SIGIL.copy.fair, "earth is not fire");
   // size and place on the sheet do not matter
   const small = likeness(copy(eye, 0.02, 1, { x: 60, y: 90, k: 50 }), eye);
   assert.ok(small >= SIGIL.copy.close, `small ${small}`);
 });
 
 test("the roll: a copy lifts by its likeness, held to the page's tier; a poor one is nothing", () => {
-  const star = TOME_BY_ID.primer.pages.find(p => p.id === "mercury");        // tier 2
+  const star = TOME_BY_ID.primer.pages.find(p => p.id === "sulphur");        // tier 2
   const a = analyse(copy(star, 0.02), SCRIBE.sheet);
   const tops = new Set();
   for (let salt = 0; salt < 200; salt++) {
@@ -73,7 +73,7 @@ test("chests: tomes no rarer than the chest, never one you have, never from wood
   }
   assert.equal(tomeFromChest(4, TOMES.map(t => t.id), always, r), null);
   assert.equal(tomeFromChest(4, ["primer"], CHESTS.tomeChance.map(() => 0), r), null);
-  assert.equal(pageOf("hedge", "copper", ["primer"]), null);
+  assert.equal(pageOf("hedge", "leaf", ["primer"]), null);
 });
 
 test("a chest's tome is kept, once, and the seal can use it", async () => {
@@ -89,7 +89,7 @@ test("a chest's tome is kept, once, and the seal can use it", async () => {
     assert.equal(two.result.tome, undefined, "an iron chest has nothing left to give");
     assert.deepEqual(two.state.tomes, ["primer", "hedge"]);
     const sun = TOME_BY_ID.hedge.pages[0];
-    const s = await go("seal", { tome: "hedge", page: "copper", strokes: copy(sun, 0.02).map(st => st.slice(0, 40)) });
+    const s = await go("seal", { tome: "hedge", page: "leaf", strokes: copy(sun, 0.02).map(st => st.slice(0, 40)) });
     assert.ok(s.result.likeness > 0);
   } finally { CHESTS.tomeChance.splice(0, 5, 0, 0.06, 0.1, 0.16, 0.25); }
 });
@@ -107,7 +107,7 @@ test("what he wants: a page of your own tomes, the same all day, not the same fo
 });
 
 test("a fair copy of the page he wants lifts; a poor one does not", () => {
-  const star = TOME_BY_ID.primer.pages.find(p => p.id === "mercury");
+  const star = TOME_BY_ID.primer.pages.find(p => p.id === "salt");
   const a = analyse(copy(star, 0.02), SCRIBE.sheet);
   let lifted = 0;
   for (let salt = 0; salt < 200; salt++) {
@@ -133,8 +133,8 @@ test("an event's tome is never in an ordinary chest", () => {
 });
 
 test("the roll: likeness is a sure floor (fair uncommon, close rare, true epic), held to the page's tier", () => {
-  const deep = TOMES.flatMap(t => t.pages).find(p => p.id === "deep");       // tier 5
-  const salt0 = TOMES.flatMap(t => t.pages).find(p => p.id === "mercury");   // tier 2
+  const deep = TOMES.flatMap(t => t.pages).find(p => p.id === "ouroboros");  // tier 5
+  const salt0 = TOME_BY_ID.primer.pages.find(p => p.id === "salt");      // tier 2
   const a = analyse(copy(deep, 0.02), SCRIBE.sheet);
   for (let salt = 0; salt < 300; salt++) {
     for (const [like, floor] of [[SIGIL.copy.fair, 1], [SIGIL.copy.close, 2], [SIGIL.copy.true, 3]]) {
@@ -147,7 +147,7 @@ test("the roll: likeness is a sure floor (fair uncommon, close rare, true epic),
 });
 
 test("the roll: a quick, spare copy that matches its page is never a hurried scrap", () => {
-  const page = TOMES.flatMap(t => t.pages).find(p => p.id === "trident") || TOMES[1].pages[0];
+  const page = TOMES.flatMap(t => t.pages).find(p => p.id === "acorn");   // tier 3
   const a = { ...analyse(copy(page, 0.02), SCRIBE.sheet), ink: 40, time: 800 };          // little ink, little time
   for (let salt = 0; salt < 200; salt++) {
     const good = rollScroll(a, [], salt, { page, likeness: 0.89, maxMs: Infinity });
@@ -155,4 +155,18 @@ test("the roll: a quick, spare copy that matches its page is never a hurried scr
   }
   const scraps = Array.from({ length: 200 }, (_, salt) => rollScroll(a, [], salt, { page, likeness: 0.4, maxMs: Infinity }).faint).filter(Boolean).length;
   assert.ok(scraps > 100, "a rough, hurried copy still mostly comes to nothing");
+});
+
+test("likeness forgives a small lean, not a turn; harder pages are judged a little less strictly", async () => {
+  const { hardness } = await import("../shared/sigil.js");
+  const fire = TOME_BY_ID.primer.pages.find(p => p.id === "fire");
+  const lean = deg => fire.strokes.map(st => st.map(([x, y], i) => {
+    const a = deg * Math.PI / 180, px = x - 0.5, py = y - 0.5;
+    return { x: 200 + (px * Math.cos(a) - py * Math.sin(a)) * 300, y: 200 + (px * Math.sin(a) + py * Math.cos(a)) * 300, t: i * 16 };
+  }));
+  assert.ok(likeness(lean(4), fire) > 0.97, "a four-degree lean is as good as straight");
+  assert.ok(likeness(lean(60), fire) < SIGIL.copy.fair, "water is not fire");
+  assert.equal(hardness(fire), 0, "a single triangle is plain");
+  const stone = TOME_BY_ID.grimoire.pages.find(p => p.id === "stone");
+  assert.ok(hardness(stone) > 0 && hardness(stone) <= SIGIL.copy.hard.max);
 });

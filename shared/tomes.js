@@ -30,65 +30,100 @@ const rays = (cx, cy, r0, r1, k, turn = -Math.PI / 2) =>
 // an arrow's head at (x, y), pointing along angle `a`, as one stroke
 const head = (x, y, a, l = 0.12) => [[x - Math.cos(a - 0.6) * l, y - Math.sin(a - 0.6) * l], [x, y], [x - Math.cos(a + 0.6) * l, y - Math.sin(a + 0.6) * l]];
 
+// a smooth curve through control points (quadratic, from `a` to `c`, pulled toward `b`)
+const curve = (a, b, c, n = 16) =>
+  Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; });
+// a smooth path through several points, each corner a curve (Chaikin-smoothed)
+const smooth = (pts, k = 3) => {
+  let p = pts;
+  for (let r = 0; r < k; r++) {
+    const q = [p[0]];
+    for (let i = 0; i < p.length - 1; i++) { const [x0, y0] = p[i], [x1, y1] = p[i + 1]; q.push([x0 * 0.75 + x1 * 0.25, y0 * 0.75 + y1 * 0.25], [x0 * 0.25 + x1 * 0.75, y0 * 0.25 + y1 * 0.75]); }
+    q.push(p[p.length - 1]); p = q;
+  }
+  return p;
+};
+const wave = (x0, x1, y, amp, waves = 2, n = 32) =>
+  Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [x0 + (x1 - x0) * t, y + Math.sin(t * waves * TAU) * amp]; });
+
 /* ─── the tomes ───────────────────────────────────────────────────────
  * tier: how rare the tome is (the chest tier it first drops from).
- * look: its cover, for the pixel art (lib/tomeArt.js).
- * The primer and the hedge book are the old alchemists' signs, two or
- * three lines each; the star chart, signs of the heavens; the last two,
- * small circles of binding. Every one is meant to be drawn with a finger. */
+ * look: its cover, for the pixel art (lib/tomeArt.js); a painted cover,
+ * where there is one, is public/tomes/<id>.png.
+ *
+ * One road through them, the minter's education in the old art:
+ *   the Primer       the elements and the principles: a line or three
+ *   the Hedge Book   herb-lore and the hedge-witch's charms: all curves
+ *   the Star Chart   the seven planets, each the sign of its metal
+ *   the Ember Codex  the furnace's work: what fire does to a metal
+ *   the Celestial    the seals of heaven, the end of the work: fine,
+ *     Testament      curved, many-stroked
+ * Every one is meant to be drawn with a finger. `metal` on a page is the
+ * metal its sign stands for, shown under its name. Page ids are only ever
+ * stored for a day (the craving) and in the seal log, so this set
+ * replaced the old one outright (December 2026). */
 const UP = -Math.PI / 2, DOWN = Math.PI / 2;
+const tri = (cy, up = true, r = 0.44) => poly(0.5, cy, r, 3, 1, up ? UP : DOWN);
 export const TOMES = [
   {
     id: "primer", name: "THE PRIMER", tier: 0,
     look: { leather: "#5a3a22", trim: "#b08a4a", emblem: "eye" },
     pages: [
-      { id: "salt",     name: "SALT",      tier: 2, strokes: [ring(0.5, 0.5, 0.42), line([0.08, 0.5], [0.92, 0.5])] },
-      { id: "sulphur",  name: "SULPHUR",   tier: 2, strokes: [poly(0.5, 0.36, 0.28, 3), line([0.5, 0.5], [0.5, 0.96]), line([0.3, 0.78], [0.7, 0.78])] },
-      { id: "earth",    name: "EARTH",     tier: 2, strokes: [ring(0.5, 0.5, 0.42), line([0.5, 0.08], [0.5, 0.92]), line([0.08, 0.5], [0.92, 0.5])] },
-      { id: "iron",     name: "IRON",      tier: 2, strokes: [ring(0.4, 0.6, 0.3), line([0.61, 0.39], [0.92, 0.08]), head(0.92, 0.08, -Math.PI / 4, 0.22)] },
-      { id: "mercury",  name: "MERCURY",   tier: 2, strokes: [arc(0.5, 0.1, 0.18, 0, Math.PI, 16), ring(0.5, 0.48, 0.18, 24), line([0.5, 0.66], [0.5, 0.96]), line([0.34, 0.83], [0.66, 0.83])] },
+      { id: "fire",    name: "FIRE",    tier: 2, strokes: [tri(0.58)] },
+      { id: "water",   name: "WATER",   tier: 2, strokes: [tri(0.42, false)] },
+      { id: "air",     name: "AIR",     tier: 2, strokes: [tri(0.58), line([0.2, 0.56], [0.8, 0.56])] },
+      { id: "earth",   name: "EARTH",   tier: 2, strokes: [tri(0.42, false), line([0.2, 0.44], [0.8, 0.44])] },
+      { id: "salt",    name: "SALT",    tier: 2, strokes: [ring(0.5, 0.5, 0.42), line([0.08, 0.5], [0.92, 0.5])] },
+      { id: "sulphur", name: "SULPHUR", tier: 2, strokes: [poly(0.5, 0.36, 0.28, 3), line([0.5, 0.5], [0.5, 0.96]), line([0.3, 0.78], [0.7, 0.78])] },
     ],
   },
   {
     id: "hedge", name: "THE HEDGE BOOK", tier: 1,
     look: { leather: "#2e4a2a", trim: "#8ab060", emblem: "leaf" },
     pages: [
-      { id: "copper",  name: "COPPER",       tier: 2, strokes: [ring(0.5, 0.32, 0.26, 28), line([0.5, 0.58], [0.5, 0.96]), line([0.3, 0.78], [0.7, 0.78])] },
-      { id: "moon",    name: "THE MOON",     tier: 3, strokes: [[...arc(0.44, 0.5, 0.4, Math.PI * 0.35, Math.PI * 1.65), ...arc(0.6, 0.5, 0.32, Math.PI * 1.45, Math.PI * 0.55, 20)], line([0.84, 0.36], [0.84, 0.64]), line([0.7, 0.5], [0.98, 0.5])] },
-      { id: "arrow",   name: "THE ARROW",    tier: 3, strokes: [line([0.08, 0.92], [0.92, 0.08]), head(0.92, 0.08, -Math.PI / 4, 0.26), line([0.12, 0.66], [0.34, 0.88]), line([0.24, 0.54], [0.46, 0.76])] },
-      { id: "trident", name: "THE TRIDENT",  tier: 3, strokes: [line([0.5, 0.74], [0.5, 0.06]), [[0.8, 0.06], ...arc(0.5, 0.3, 0.3, 0, Math.PI, 18), [0.2, 0.06]], ring(0.5, 0.86, 0.1, 16)] },
-      { id: "knot",    name: "THE KNOT",     tier: 3, strokes: [Array.from({ length: 49 }, (_, i) => { const a = TAU * i / 48; return [0.5 + Math.sin(a) * 0.44, 0.5 + Math.sin(a * 2) * 0.24]; }), line([0.5, 0.08], [0.5, 0.92])] },
+      { id: "leaf",     name: "THE LEAF",     tier: 2, strokes: [[...curve([0.5, 0.04], [0.06, 0.5], [0.5, 0.86]), ...curve([0.5, 0.86], [0.94, 0.5], [0.5, 0.04]).slice(1)], line([0.5, 0.2], [0.5, 0.98])] },
+      { id: "vine",     name: "THE VINE",     tier: 3, strokes: [[...spiral(0.56, 0.38, 0.32, 1.75).reverse(), ...curve([0.56, 0.7], [0.5, 0.86], [0.3, 0.96]).slice(1)]] },
+      { id: "acorn",    name: "THE ACORN",    tier: 3, strokes: [[[0.2, 0.42], ...arc(0.5, 0.42, 0.3, Math.PI, TAU, 16, 0.22), [0.8, 0.42], [0.2, 0.42]], [[0.26, 0.42], ...arc(0.5, 0.48, 0.24, Math.PI, 0, 18, 0.46).slice(1)], line([0.5, 0.2], [0.56, 0.06])] },
+      { id: "moonwort", name: "MOONWORT",     tier: 3, strokes: [curve([0.5, 0.98], [0.46, 0.5], [0.5, 0.06]), arc(0.3, 0.32, 0.16, -0.6, 2.4, 14), arc(0.7, 0.5, 0.16, 0.7, 3.7, 14), arc(0.3, 0.68, 0.16, -0.6, 2.4, 14)] },
+      { id: "mandrake", name: "THE MANDRAKE", tier: 3, strokes: [smooth([[0.5, 0.3], [0.62, 0.46], [0.58, 0.66], [0.72, 0.96]]), smooth([[0.5, 0.3], [0.38, 0.46], [0.42, 0.66], [0.28, 0.96]]), smooth([[0.6, 0.5], [0.8, 0.56], [0.94, 0.48]]), smooth([[0.4, 0.5], [0.2, 0.56], [0.06, 0.48]]), curve([0.5, 0.3], [0.3, 0.1], [0.36, 0.02]), curve([0.5, 0.3], [0.7, 0.1], [0.64, 0.02])] },
+      { id: "knot",     name: "THE HEDGE KNOT", tier: 3, strokes: [Array.from({ length: 49 }, (_, i) => { const a = TAU * i / 48; return [0.5 + Math.sin(a) * 0.44, 0.5 + Math.sin(a * 2) * 0.24]; }), line([0.5, 0.08], [0.5, 0.92])] },
     ],
   },
   {
     id: "stars", name: "THE STAR CHART", tier: 2,
     look: { leather: "#1e2a4a", trim: "#7aa0e0", emblem: "star" },
     pages: [
-      { id: "pentacle", name: "THE PENTACLE", tier: 3, strokes: [ring(0.5, 0.5, 0.46), poly(0.5, 0.5, 0.44, 5, 2)] },
-      { id: "seal",     name: "THE SEAL",     tier: 3, strokes: [poly(0.5, 0.5, 0.46, 3), poly(0.5, 0.5, 0.46, 3, 1, DOWN)] },
-      { id: "compass",  name: "THE COMPASS",  tier: 4, strokes: [line([0.5, 0.04], [0.5, 0.96]), line([0.04, 0.5], [0.96, 0.5]), head(0.5, 0.04, UP), head(0.5, 0.96, DOWN), head(0.04, 0.5, Math.PI), head(0.96, 0.5, 0), ring(0.5, 0.5, 0.16, 20)] },
-      { id: "watcher",  name: "THE WATCHER",  tier: 4, strokes: [poly(0.5, 0.56, 0.46, 3), [...arc(0.5, 0.62, 0.2, Math.PI, TAU, 14, 0.1), ...arc(0.5, 0.62, 0.2, 0, Math.PI, 14, 0.1)], ring(0.5, 0.62, 0.05, 10)] },
-      { id: "vitriol",  name: "VITRIOL",      tier: 4, strokes: [ring(0.26, 0.5, 0.2, 24), ring(0.74, 0.5, 0.2, 24), line([0.04, 0.5], [0.96, 0.5]), line([0.26, 0.3], [0.26, 0.7]), line([0.74, 0.3], [0.74, 0.7])] },
+      { id: "moon",    name: "THE MOON",  metal: "SILVER",      tier: 3, strokes: [[...arc(0.44, 0.5, 0.4, Math.PI * 0.32, Math.PI * 1.68, 24), ...arc(0.62, 0.5, 0.32, Math.PI * 1.42, Math.PI * 0.58, 20).slice(1)]] },
+      { id: "venus",   name: "VENUS",     metal: "COPPER",      tier: 3, strokes: [ring(0.5, 0.32, 0.26, 28), line([0.5, 0.58], [0.5, 0.96]), line([0.3, 0.78], [0.7, 0.78])] },
+      { id: "mars",    name: "MARS",      metal: "IRON",        tier: 3, strokes: [ring(0.4, 0.6, 0.3), line([0.61, 0.39], [0.92, 0.08]), head(0.92, 0.08, -Math.PI / 4, 0.22)] },
+      { id: "mercury", name: "MERCURY",   metal: "QUICKSILVER", tier: 3, strokes: [arc(0.5, 0.1, 0.18, 0, Math.PI, 16), ring(0.5, 0.48, 0.18, 24), line([0.5, 0.66], [0.5, 0.96]), line([0.34, 0.83], [0.66, 0.83])] },
+      { id: "jupiter", name: "JUPITER",   metal: "TIN",         tier: 4, strokes: [[...curve([0.2, 0.3], [0.36, 0.02], [0.56, 0.24]), ...curve([0.56, 0.24], [0.66, 0.46], [0.2, 0.68]).slice(1), [0.86, 0.68]], line([0.68, 0.3], [0.68, 0.96])] },
+      { id: "saturn",  name: "SATURN",    metal: "LEAD",        tier: 4, strokes: [line([0.36, 0.04], [0.36, 0.64]), line([0.18, 0.2], [0.56, 0.2]), [[0.36, 0.5], ...curve([0.36, 0.5], [0.8, 0.34], [0.66, 0.7]).slice(1), ...curve([0.66, 0.7], [0.56, 0.86], [0.76, 0.96]).slice(1)]] },
+      { id: "sun",     name: "THE SUN",   metal: "GOLD",        tier: 4, strokes: [ring(0.5, 0.5, 0.44), ring(0.5, 0.5, 0.08, 12)] },
     ],
   },
   {
     id: "ember", name: "THE EMBER CODEX", tier: 4,
     look: { leather: "#5a1a14", trim: "#e0703a", emblem: "flame" },
     pages: [
-      { id: "kindling", name: "KINDLING",     tier: 4, strokes: [ring(0.5, 0.5, 0.46), poly(0.5, 0.56, 0.4, 3), poly(0.5, 0.62, 0.14, 3, 1, DOWN)] },
-      { id: "crucible", name: "THE CRUCIBLE", tier: 4, strokes: [ring(0.5, 0.5, 0.46), poly(0.5, 0.5, 0.46, 4, 1, -Math.PI / 4), poly(0.5, 0.54, 0.28, 3)] },
-      { id: "phoenix",  name: "THE PHOENIX",  tier: 4, strokes: [line([0.5, 0.06], [0.5, 0.94]), head(0.5, 0.06, UP, 0.14), line([0.1, 0.42], [0.9, 0.42]), arc(0.1, 0.42, 0.14, UP, DOWN, 12), arc(0.9, 0.42, 0.14, DOWN, Math.PI * 1.5, 12), ring(0.5, 0.74, 0.12, 16)] },
-      { id: "brand",    name: "THE BRAND",    tier: 5, strokes: [ring(0.5, 0.5, 0.46), poly(0.5, 0.5, 0.46, 6, 1, UP), poly(0.5, 0.5, 0.26, 3), poly(0.5, 0.5, 0.26, 3, 1, DOWN)] },
+      { id: "calcination",  name: "CALCINATION",  tier: 4, strokes: [tri(0.42, true, 0.38), wave(0.1, 0.9, 0.86, 0.05, 3)] },
+      { id: "dissolution",  name: "DISSOLUTION",  tier: 4, strokes: [tri(0.36, false, 0.32), wave(0.1, 0.9, 0.72, 0.05, 2.5), wave(0.1, 0.9, 0.9, 0.05, 2.5)] },
+      { id: "distillation", name: "DISTILLATION", tier: 4, strokes: [[...arc(0.34, 0.62, 0.26, -1.25, 2 * Math.PI - 1.9, 30), ...curve([0.43, 0.38], [0.6, 0.06], [0.9, 0.36]).slice(1), [0.94, 0.62]], line([0.86, 0.66], [0.98, 0.66])] },
+      { id: "crucible",     name: "THE CRUCIBLE", tier: 4, strokes: [ring(0.5, 0.5, 0.46), poly(0.5, 0.5, 0.46, 4, 1, -Math.PI / 4), poly(0.5, 0.54, 0.28, 3)] },
+      { id: "coagulation",  name: "COAGULATION",  tier: 5, strokes: [ring(0.5, 0.5, 0.46), spiral(0.5, 0.5, 0.36, 2.25), line([0.5, 0.04], [0.5, 0.14])] },
+      { id: "athanor",      name: "THE ATHANOR",  tier: 5, strokes: [[[0.2, 0.96], [0.2, 0.42], ...arc(0.5, 0.42, 0.3, Math.PI, TAU, 18), [0.8, 0.96], [0.2, 0.96]], [...curve([0.5, 0.86], [0.3, 0.68], [0.5, 0.48]), ...curve([0.5, 0.48], [0.7, 0.68], [0.5, 0.86]).slice(1)], line([0.5, 0.12], [0.5, 0.02])] },
     ],
   },
   {
-    id: "grimoire", name: "THE ELDER GRIMOIRE", tier: 6,
-    look: { leather: "#1a1424", trim: "#7ad888", emblem: "maw" },
+    id: "grimoire", name: "THE CELESTIAL TESTAMENT", tier: 6,
+    look: { leather: "#2a2348", trim: "#f0d070", emblem: "halo" },
     pages: [
-      { id: "elder",   name: "THE ELDER SIGN", tier: 4, strokes: [poly(0.5, 0.52, 0.46, 5, 2), line([0.5, 0.8], [0.5, 0.36]), line([0.5, 0.52], [0.36, 0.36]), line([0.5, 0.52], [0.64, 0.36]), line([0.5, 0.36], [0.44, 0.24]), line([0.5, 0.36], [0.56, 0.24])] },
-      { id: "deep",    name: "THE DEEP",       tier: 5, strokes: [ring(0.5, 0.5, 0.46), ring(0.5, 0.5, 0.36), spiral(0.5, 0.5, 0.28, 2)] },
-      { id: "maw",     name: "THE MAW",        tier: 5, strokes: [ring(0.5, 0.5, 0.46), ...Array.from({ length: 6 }, (_, i) => { const a = TAU * i / 6; return [[0.5 + Math.cos(a) * 0.46, 0.5 + Math.sin(a) * 0.46], [0.5 + Math.cos(a + 0.6) * 0.2, 0.5 + Math.sin(a + 0.6) * 0.2]]; }), ring(0.5, 0.5, 0.1, 12)] },
-      { id: "binding", name: "THE BINDING",    tier: 5, strokes: [ring(0.5, 0.5, 0.46), poly(0.5, 0.5, 0.46, 5, 2), ring(0.5, 0.5, 0.16, 20), ...rays(0.5, 0.5, 0.16, 0.24, 5, DOWN)] },
+      { id: "halo",       name: "THE HALO",          tier: 4, strokes: [ring(0.5, 0.5, 0.24, 28), ...rays(0.5, 0.5, 0.32, 0.46, 12)] },
+      { id: "providence", name: "THE ALL-SEEING EYE", tier: 5, strokes: [poly(0.5, 0.56, 0.46, 3), [...arc(0.5, 0.64, 0.2, Math.PI, TAU, 14, 0.1), ...arc(0.5, 0.64, 0.2, 0, Math.PI, 14, 0.1).slice(1)], ring(0.5, 0.64, 0.05, 10), line([0.5, 0.06], [0.5, 0.0]), line([0.4, 0.14], [0.3, 0.06]), line([0.6, 0.14], [0.7, 0.06])] },
+      { id: "ouroboros",  name: "THE OUROBOROS",     tier: 5, strokes: [arc(0.5, 0.54, 0.4, -0.95, TAU - 1.75, 40), ring(0.74, 0.2, 0.1, 14), line([0.66, 0.28], [0.58, 0.22])] },
+      { id: "seraph",     name: "THE SERAPH",        tier: 5, strokes: [ring(0.5, 0.5, 0.08, 12), curve([0.42, 0.44], [0.14, 0.1], [0.06, 0.4]), curve([0.58, 0.44], [0.86, 0.1], [0.94, 0.4]), curve([0.42, 0.5], [0.04, 0.52], [0.1, 0.72]), curve([0.58, 0.5], [0.96, 0.52], [0.9, 0.72]), curve([0.44, 0.56], [0.3, 0.96], [0.5, 0.98]), curve([0.56, 0.56], [0.7, 0.96], [0.5, 0.98])] },
+      { id: "caduceus",   name: "THE CADUCEUS",      tier: 5, strokes: [line([0.5, 0.1], [0.5, 0.98]), ring(0.5, 0.07, 0.05, 8), Array.from({ length: 33 }, (_, i) => { const t = i / 32; return [0.5 + Math.sin(t * 1.5 * TAU) * 0.2, 0.24 + t * 0.66]; }), Array.from({ length: 33 }, (_, i) => { const t = i / 32; return [0.5 - Math.sin(t * 1.5 * TAU) * 0.2, 0.24 + t * 0.66]; }), curve([0.5, 0.2], [0.24, 0.04], [0.06, 0.18]), curve([0.5, 0.2], [0.76, 0.04], [0.94, 0.18])] },
+      { id: "stone",      name: "THE STONE",         tier: 5, strokes: [ring(0.5, 0.5, 0.46), poly(0.5, 0.56, 0.44, 3), line([0.32, 0.38], [0.68, 0.38], [0.68, 0.74], [0.32, 0.74], [0.32, 0.38]), ring(0.5, 0.56, 0.16, 20)] },
     ],
   },
   /* An event's tome (shared/events.js): found only in its presents, while
