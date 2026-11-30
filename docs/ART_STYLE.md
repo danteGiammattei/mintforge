@@ -65,27 +65,28 @@ tome's name in the space above that.
 ## Tome covers
 
 One object, flat on to the camera, on black, so it can be cut out and
-brought down to the game's cover size. Settings as above but `--sw 100`
-(the reference is a scene; a cover only wants its brushwork) and
-`--ar 4:5`.
+brought down to the game's cover size (public/tomes/<id>.png, 96 × 120).
+Settings as above but `--sw 100` (the reference is a scene; a cover only
+wants its brushwork) and `--ar 4:5`. The book's build is fixed in the
+prompt so every cover is the same object; only `[COVER]` changes.
 
 ```
-2D hand-painted pixel art illustration, the front cover of a single closed ancient tome seen perfectly straight on, flat and centered, filling the frame, [COVER], isolated on a pure black background, high detail pixel art --ar 4:5 --s 150 --sw 100 --no 3d render, voxel, cgi, photorealistic, perspective, angled, hands, table, scenery, open book, pages, text, letters, border
+2D hand-painted pixel art illustration, the front cover of a single closed ancient tome seen perfectly straight on, flat and centered, a thick rounded spine on the left edge, the page block showing along the bottom edge, a raised inset border panel, four metal corner caps, a metal clasp on the right edge, [COVER], isolated on a pure black background, high detail pixel art --ar 4:5 --s 150 --sw 100 --no 3d render, voxel, cgi, photorealistic, perspective, angled, tilted, hands, table, scenery, open book, pages, text, letters, border
 ```
 
-| Tome | `[COVER]` |
-|---|---|
-| The Primer | worn brown leather, simple brass corner caps and a brass clasp on the right edge, a single brass eye emblem in the centre |
-| The Hedge Book | moss green leather with tooled vines, pale green bronze corners, a leaf emblem in the centre, a sprig of dried herbs tucked under the clasp |
-| The Star Chart | deep midnight blue leather scattered with tiny silver stars, silver corners, a silver eight-pointed star emblem in the centre |
-| The Ember Codex | scorched dark red leather with glowing orange cracks, blackened iron corners, a flame emblem glowing orange in the centre |
-| The Elder Grimoire | near-black purple leather, bone and green metal corners, a toothed maw emblem with faint green glow in the centre, chained shut with a small chain |
-| The Winter Almanac | deep crimson leather edged with frost, gold corners, a gold pine tree emblem in the centre |
-| The Book of Lanterns | lacquer red leather with gold trim, gold corners, a gold paper lantern emblem in the centre |
+| Tome | `[COVER]` | Done |
+|---|---|---|
+| The Primer | worn brown leather, simple brass corner caps and a brass clasp, a single brass eye emblem in the centre | yes |
+| The Hedge Book | moss green leather with tooled vines, pale green bronze corners, a leaf emblem in the centre, a sprig of dried herbs tucked under the clasp | yes |
+| The Star Chart | deep midnight blue leather scattered with tiny silver stars, silver corners, a silver eight-pointed star emblem in the centre | yes |
+| The Ember Codex | scorched dark red leather with glowing orange cracks, blackened iron corners, a flame emblem glowing orange in the centre | yes |
+| The Celestial Testament | deep midnight violet leather inlaid with fine gold constellation lines, ornate gold corners, a radiant gold sunburst halo emblem in the centre with long thin rays, a small pair of gold feathered wings forming the clasp, a soft holy glow | |
+| The Winter Almanac (event) | deep crimson leather dusted with frost and a ridge of snow along the top edge, gold corners, small icicles hanging from a silver clasp, a gold pine tree emblem topped with a tiny star, a sprig of holly with red berries tucked under the clasp | redo |
+| The Book of Lanterns (event) | lacquer red leather with a gold cloud scrollwork border, gold corners shaped like curling clouds, a red silk tassel with a gold coin hanging from the gold clasp, a glowing gold paper lantern emblem in the centre | redo |
 
-For the covers `[WARM LIGHT]` is not used; the emblem is the light.
-Keep each tome's colours as listed: the game's glow, aura and spine
-colours follow them (shared/tomes.js `look`).
+The event covers in the game now are placeholders until the more
+themed ones above are made. Keep each tome's colours as listed: the
+game's glow, aura and spine colours follow them (shared/tomes.js `look`).
 
 ## Into the game
 
