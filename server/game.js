@@ -38,7 +38,6 @@ import { loadState, parseList, parseObj, coinOut, tomesOf } from "./state.js";
 import { hydrate, ranks } from "./ranks.js";
 import { stall, buy } from "./stall.js";
 import { auctions, list, bid, withdraw } from "./auction.js";
-import { board, post, unpost, report } from "./board.js";
 import { LISTS, listHash } from "../shared/listhash.js";
 
 const SECRET_TITLES = { faultless: "faultless" };
