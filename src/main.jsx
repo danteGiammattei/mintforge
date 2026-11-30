@@ -3,6 +3,9 @@ import ReactDOM from "react-dom/client";
 import "./styles.css";
 import MintForge from "./MintForge.jsx";
 import { restoreAppIcon } from "./lib/appIcon.js";
+import { applyCrisp } from "./lib/crisp.js";
+
+applyCrisp();
 
 // the coin you chose as the icon, back in place before anything draws
 restoreAppIcon();

@@ -1,4 +1,5 @@
 import { useRef, useEffect } from "react";
+import { dpr } from "../lib/crisp.js";
 import { drawCoin, SPACE_LOOP, LAVA_LOOP } from "../lib/coin.js";
 import Aura from "./Aura.jsx";
 import { METAL } from "../lib/data.js";
@@ -23,10 +24,14 @@ export default function CoinCanvas({ coin, size, hideShine = false, aura = true,
     let off = null, drawn = false;
     // the lava flows a pixel every other frame (slow, like a river of it);
     // void and fire turn on their own shorter loop
-    const tick = c.metalIdx === METAL.lava ? f => drawCoin(cv, c, size, { phase: Math.floor(f / 2) % LAVA_LOOP })
-      : f => drawCoin(cv, c, size, { phase: f % SPACE_LOOP });
+    // painted at the screen's own resolution, so a coin at a size that is no
+    // whole multiple of its 64 pixels is resampled once, cleanly (drawCoin),
+    // not stretched again by the browser
+    const px = Math.round(size * dpr());
+    const tick = c.metalIdx === METAL.lava ? f => drawCoin(cv, c, px, { phase: Math.floor(f / 2) % LAVA_LOOP })
+      : f => drawCoin(cv, c, px, { phase: f % SPACE_LOOP });
     const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting && !drawn) { drawCoin(cv, c, size); drawn = true; if (!moves) io.disconnect(); }
+      if (e.isIntersecting && !drawn) { drawCoin(cv, c, px); drawn = true; if (!moves) io.disconnect(); }
       if (!moves) return;
       if (e.isIntersecting && !off) off = onAuraFrame(tick);
       else if (!e.isIntersecting && off) { off(); off = null; }

@@ -1,4 +1,5 @@
 import { ICONS } from "./icons.js";
+import { iconPx } from "../lib/crisp.js";
 
 /* An 11×11 pixel icon as crisp SVG rects, in the current text colour.
  * `size` should be a multiple of 11 so every icon pixel is square. */
@@ -21,6 +22,7 @@ function pathFor(name) {
 }
 
 export default function PixelIcon({ name, size = 22, title, style, className }) {
+  size = iconPx(size);                         // whole screen pixels to an icon pixel (lib/crisp.js)
   return (
     <svg viewBox="0 0 11 11" width={size} height={size} shapeRendering="crispEdges" className={className}
          role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}
