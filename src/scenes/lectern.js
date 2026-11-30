@@ -21,7 +21,7 @@
  *    bus.where(tier)         where a locked tome is found, as words
  *    bus.say(text), bus.feel(kind)
  * ══════════════════════════════════════════════════════════════════════ */
-import { W, H, FONT, stage, pointer, wrap, ease } from "./kit.js";
+import { W, H, FONT, stage, pointer, wrap, ease, lerp } from "./kit.js";
 import { tomeCover, pageSigil } from "../lib/tomeArt.js";
 import { RARITY } from "../../shared/sigil.js";
 
@@ -29,13 +29,14 @@ export const SURROUND = [7, 8, 12];
 
 /* Dante's painted art, where there is some: the temple (public/scenes/
  * lectern.webp, its plinth's top at PAINT.plinth of its PAINT.h rows) and
- * a tome's cover (public/tomes/<id>.png, at the closed book's size). Until
+ * a tome's cover (public/tomes/<id>.png, 96 × 120: twice the closed
+ * book, so it is still fine when it flies up to open). Until
  * they load, and for a tome with no painted cover, the drawn ones stand. */
 const PAINT = { w: 816, h: 1456, plinth: 976, cx: 408 };
 const ART = { hall: null, covers: {}, asked: new Set() };
 const loadImg = (src, done) => { if (typeof Image === "undefined") return; const im = new Image(); im.onload = () => done(im); im.src = src; };
 loadImg("/scenes/lectern.webp", im => { ART.hall = im; });
-const PAINTED = new Set(["primer", "hedge"]);
+const PAINTED = new Set(["primer", "hedge", "stars", "ember", "almanac", "lantern_book"]);
 function paintedCover(t, own) {
   if (!PAINTED.has(t.id)) return null;
   if (!ART.asked.has(t.id)) {
@@ -61,7 +62,7 @@ const PARCH = ["#8a7652", "#a89068", "#c4ab80", "#d8c49a"], PAGE_INK = "#2a2014"
 
 const PLINTH_Y = 252;                              // the plinth's top
 const BOOK_Y = 228;                                // the floating book's foot (a locked one rests on the plinth)
-const CLOSED = { w: 72, h: 90 };                    // the cover at 3×
+const CLOSED = { w: 48, h: 60 };                    // the closed book, small on its plinth (a drawn cover at 2×)
 const SPREAD = { x: 12, w: 171, h: 100 };           // the open book
 const SPINE = SPREAD.x + Math.floor(SPREAD.w / 2);
 const ARROWS = { back: [8, 168, 24, 30], on: [W - 32, 168, 24, 30] };
@@ -246,10 +247,10 @@ export function mount(cv, bus) {
     const t = tome(), own = has(), cover = paintedCover(t, own) || tomeCover(t, own);
     const x = Math.round(W / 2 - CLOSED.w / 2), y = own ? BOOK_Y - CLOSED.h + bob() : PLINTH_Y - CLOSED.h - 4;
     if (own) ctx.drawImage(halo(CLOSED.w, CLOSED.h, t.look.trim, 12), x - 12, y - 12);
-    ctx.drawImage(cover, x, y, CLOSED.w, CLOSED.h);
+    drawCover(cover, x, y, CLOSED.w, CLOSED.h);
     if (!own) {                                                            // chained shut
       for (let i = 0; i < CLOSED.w + 10; i += 4) {
-        const a = [x - 5 + i, y + 18 + i * 0.7], b = [x - 5 + i, y + CLOSED.h - 18 - i * 0.7];
+        const a = [x - 5 + i, y + 12 + i * 0.6], b = [x - 5 + i, y + CLOSED.h - 12 - i * 0.6];
         for (const [cx, cy] of [a, b]) { plot(cx, cy, 3, 2, (i / 4) % 2 ? "#5e5a52" : "#8e8a80"); plot(cx, cy + 2, 3, 1, "#2a2722"); }
       }
     }
@@ -260,6 +261,21 @@ export function mount(cv, bus) {
     // arrows to the other tomes
     if (tomes.length > 1) { arrow(ARROWS.back, "<", S.at > 0); arrow(ARROWS.on, ">", S.at < tomes.length - 1); }
     ctx.fillStyle = INK_SOFT; ctx.fillText(own ? "TAP THE BOOK TO OPEN IT" : "", W / 2, 118);
+  }
+  // a cover at any size: a painted one smoothly, a drawn one pixel for pixel
+  function drawCover(cover, x, y, w, h) {
+    const painted = cover.width > 40;
+    ctx.imageSmoothingEnabled = painted; if (painted) ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(cover, Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+    ctx.imageSmoothingEnabled = false;
+  }
+  // the closed book flying between its place over the plinth (k 0) and the
+  // front, where it opens as the right half of the spread (k 1)
+  const HALF = SPREAD.w - (SPINE - SPREAD.x);
+  function flyRect(k) {
+    const x0 = W / 2 - CLOSED.w / 2, y0 = BOOK_Y - CLOSED.h, x1 = SPINE + 1, y1 = BOOK_Y - SPREAD.h;
+    const lift = Math.sin(k * Math.PI) * 14;                 // up and toward you, in an arc
+    return { x: lerp(x0, x1, k), y: lerp(y0, y1, k) - lift, w: lerp(CLOSED.w, HALF, k), h: lerp(CLOSED.h, SPREAD.h, k) };
   }
   function arrow([x, y, w, h], label, on) {
     plot(x, y, w, h, on ? ST[3] : ST[2]); plot(x, y, w, 1, on ? ST[5] : ST[3]); plot(x, y + h - 1, w, 1, ST[0]);
@@ -282,7 +298,10 @@ export function mount(cv, bus) {
     plot(SPINE - 1, y, 3, SPREAD.h, "#3a2c1c");
     if (show.left) {
       ctx.font = FONT; ctx.textAlign = "left"; ctx.fillStyle = PAGE_INK;
-      wrap(page.name, 14).slice(0, 2).forEach((l, k) => ctx.fillText(l, SPREAD.x + 8, y + 18 + k * 10));
+      const nameRows = wrap(page.name, 14).slice(0, 2);
+      nameRows.forEach((l, k) => ctx.fillText(l, SPREAD.x + 8, y + 18 + k * 10));
+      // a planet's page: the metal its sign stands for
+      if (page.metal) { ctx.fillStyle = "#6a5434"; ctx.fillText(page.metal, SPREAD.x + 8, y + 18 + nameRows.length * 10); ctx.fillStyle = PAGE_INK; }
       for (let k = 1; k <= 5; k++) plot(SPREAD.x + 8 + (k - 1) * 9, y + 44, 7, 7, k <= page.tier ? RARITY[k].c : PARCH[1]);
       ctx.fillStyle = "#6a5638";
       ctx.fillText(`UP TO ${RARITY[page.tier].n}`, SPREAD.x + 8, y + 64);
@@ -341,7 +360,9 @@ export function mount(cv, bus) {
   }
 
   /* ─── each frame ─────────────────────────────────────────────────── */
-  const OPEN_T = 54, TURN_T = 14, CLOSE_T = 12;
+  // opening: it flies up to you (FLY), its cover swings back (SWING), the
+  // leaves riffle over; closing is the first two the other way
+  const FLY = 16, SWING = 12, OPEN_T = FLY + SWING + 30, TURN_T = 14, CLOSE_T = SWING + FLY;
   function frame() {
     S.t++;
     ctx.drawImage(wideHall(), view.L, view.T);
@@ -353,16 +374,21 @@ export function mount(cv, bus) {
     else if (S.phase === "opening") {
       S.pt++;
       const T = quick ? 1 : OPEN_T;
-      if (S.pt < 12 && !quick) {
+      const cover = paintedCover(tome(), true) || tomeCover(tome(), true);
+      if (S.pt < FLY && !quick) {
+        // it lifts off its place and flies to the front, growing
+        const r = flyRect(ease(S.pt / FLY));
+        ctx.globalAlpha = 0.5; ctx.drawImage(halo(Math.round(r.w), Math.round(r.h), tome().look.trim, 12), Math.round(r.x) - 12, Math.round(r.y) - 12); ctx.globalAlpha = 1;
+        drawCover(cover, r.x, r.y, r.w, r.h);
+      } else if (S.pt < FLY + SWING && !quick) {
         // the cover swings back off the spine
-        const u = ease(S.pt / 12), cover = paintedCover(tome(), true) || tomeCover(tome(), true), y = BOOK_Y - CLOSED.h - (SPREAD.h - CLOSED.h) * u;
+        const u = ease((S.pt - FLY) / SWING);
         drawSpread(S.page, { left: false, right: false });
-        const cw = Math.max(1, Math.round(CLOSED.w * (1 - u)));
-        ctx.drawImage(cover, SPINE + 1, y, cw, CLOSED.h + (SPREAD.h - CLOSED.h) * u);
+        drawCover(cover, SPINE + 1, BOOK_Y - SPREAD.h, HALF * (1 - u), SPREAD.h);
       } else if (S.pt < T) {
         // the riffle: leaves flicking over, quick then slowing
         drawSpread(S.page, { left: false, right: false });
-        const v = (S.pt - 12) / (T - 12), n = 7, at = ease(v) * n, k = Math.floor(at);
+        const v = (S.pt - FLY - SWING) / (T - FLY - SWING), n = 7, at = ease(v) * n, k = Math.floor(at);
         if (k < n) drawLeaf(at - k, k);
         if (k !== S.leaf && k < n) { S.leaf = k; bus.feel("leaf"); }
       } else { S.phase = "open"; drawSpread(S.page); }
@@ -378,11 +404,18 @@ export function mount(cv, bus) {
       if (v >= 1) { S.page = S.next; S.phase = "open"; bus.choose(tome().id, S.page); }
     } else if (S.phase === "closing") {
       S.pt++;
-      const u = ease(Math.min(1, S.pt / (quick ? 1 : CLOSE_T)));
-      drawSpread(S.page, { left: false, right: false });
-      const cover = paintedCover(tome(), true) || tomeCover(tome(), true), cw = Math.max(1, Math.round(CLOSED.w * u));
-      ctx.drawImage(cover, SPINE + 1, BOOK_Y - SPREAD.h + (SPREAD.h - CLOSED.h) * u, cw, SPREAD.h - (SPREAD.h - CLOSED.h) * u);
-      if (u >= 1) S.phase = "closed";
+      const cover = paintedCover(tome(), true) || tomeCover(tome(), true);
+      if (quick || S.pt >= CLOSE_T) S.phase = "closed";
+      else if (S.pt < SWING) {
+        // the cover swings shut over the spread
+        const u = ease(S.pt / SWING);
+        drawSpread(S.page, { left: false, right: false });
+        drawCover(cover, SPINE + 1, BOOK_Y - SPREAD.h, HALF * u, SPREAD.h);
+      } else {
+        // and it flies back to its place over the plinth
+        const r = flyRect(1 - ease((S.pt - SWING) / FLY));
+        drawCover(cover, r.x, r.y, r.w, r.h);
+      }
     }
     ctx.restore();
     if (S.phase === "open") {
