@@ -21,7 +21,7 @@
  *    bus.where(tier)         where a locked tome is found, as words
  *    bus.say(text), bus.feel(kind)
  * ══════════════════════════════════════════════════════════════════════ */
-import { W, H, FONT, stage, pointer, wrap, ease, lerp } from "./kit.js";
+import { W, H, FONT, stage, pointer, ease, lerp } from "./kit.js";
 import { tomeCover, pageSigil } from "../lib/tomeArt.js";
 import { RARITY } from "../../shared/sigil.js";
 
@@ -298,6 +298,38 @@ export function mount(cv, bus) {
     ctx.fillText(label, x + w / 2, y + h / 2 + 3);
   }
 
+  /* Where the writing goes: on the flat of each page, clear of the gutter
+   * where the paper bends into the spine (measured off the painted spread:
+   * flat from 82 to 15 pixels left of the spine, and 14 to 80 right of it). */
+  const LEFT = { x: SPINE - 79, w: 62 }, RIGHT = { x: SPINE + 14, w: 66 };
+  // words into rows no wider than w, by the font's own measure
+  function rows(text, w) {
+    ctx.font = FONT;
+    const out = []; let line = "";
+    for (const word of String(text).split(" ")) {
+      const next = line ? line + " " + word : word;
+      if (line && ctx.measureText(next).width > w) { out.push(line); line = word; } else line = next;
+    }
+    if (line) out.push(line);
+    return out;
+  }
+  function drawLeftPage(t, page, i, y) {
+    ctx.font = FONT; ctx.textAlign = "left"; ctx.fillStyle = PAGE_INK;
+    let at = y + 16;
+    for (const l of rows(page.name, LEFT.w).slice(0, page.metal ? 2 : 3)) { ctx.fillText(l, LEFT.x, at); at += 9; }
+    // a planet's page: the metal its sign stands for
+    if (page.metal) { ctx.fillStyle = "#6a5434"; ctx.fillText(page.metal, LEFT.x, at); }
+    for (let k = 1; k <= 5; k++) plot(LEFT.x + (k - 1) * 9, y + 44, 7, 7, k <= page.tier ? RARITY[k].c : PARCH[1]);
+    ctx.fillStyle = "#6a5638";
+    rows(`UP TO ${RARITY[page.tier].n}`, LEFT.w).forEach((l, k) => ctx.fillText(l, LEFT.x, y + 62 + k * 9));
+    if (isWanted(t, page)) { ctx.fillStyle = "#7a2418"; ctx.fillText("HE WANTS IT", LEFT.x, y + 82); ctx.fillStyle = "#6a5638"; }
+    ctx.fillText(`${i + 1} / ${t.pages.length}`, LEFT.x, y + SPREAD.h - 8);
+  }
+  function drawRightPage(page, y) {
+    const sz = 60, sg = pageSigil(page, sz, PAGE_INK, true);
+    ctx.drawImage(sg, Math.round(RIGHT.x + (RIGHT.w - sz) / 2), Math.round(y - 1 + (99 - sz) / 2));
+  }
+
   // the spread, open at page i, with `left`/`right` hidden while a page turns
   function drawSpread(i, show = { left: true, right: true }) {
     const t = tome(), page = t.pages[i], y = BOOK_Y - SPREAD.h, half = SPINE - SPREAD.x;
@@ -317,22 +349,8 @@ export function mount(cv, bus) {
     }
     plot(SPINE - 1, y, 3, SPREAD.h, "#3a2c1c");
     }
-    if (show.left) {
-      ctx.font = FONT; ctx.textAlign = "left"; ctx.fillStyle = PAGE_INK;
-      const nameRows = wrap(page.name, 14).slice(0, 2);
-      nameRows.forEach((l, k) => ctx.fillText(l, SPREAD.x + 8, y + 18 + k * 10));
-      // a planet's page: the metal its sign stands for
-      if (page.metal) { ctx.fillStyle = "#6a5434"; ctx.fillText(page.metal, SPREAD.x + 8, y + 18 + nameRows.length * 10); ctx.fillStyle = PAGE_INK; }
-      for (let k = 1; k <= 5; k++) plot(SPREAD.x + 8 + (k - 1) * 9, y + 44, 7, 7, k <= page.tier ? RARITY[k].c : PARCH[1]);
-      ctx.fillStyle = "#6a5638";
-      ctx.fillText(`UP TO ${RARITY[page.tier].n}`, SPREAD.x + 8, y + 64);
-      ctx.fillText(`${i + 1} / ${t.pages.length}`, SPREAD.x + 8, y + SPREAD.h - 10);
-      if (isWanted(t, page)) { ctx.fillStyle = "#7a2418"; ctx.fillText("HE WANTS IT", SPREAD.x + 8, y + 76); }
-    }
-    if (show.right) {
-      const sz = 66, sg = pageSigil(page, sz, PAGE_INK, true);
-      ctx.drawImage(sg, Math.round(SPINE + (half - sz) / 2), Math.round(y + (SPREAD.h - sz) / 2));
-    }
+    if (show.left) drawLeftPage(t, page, i, y);
+    if (show.right) drawRightPage(page, y);
   }
   // a single leaf in the air, v 0 → 1 carrying it from the right page to
   // the left (or back), lifting as it passes the spine; blank but for a
@@ -462,16 +480,11 @@ export function mount(cv, bus) {
     if (side === "right") {
       if (A.pages) paint(A.spine, A.w - A.spine - 6); else
       plot(SPINE + 2, y + 2, half - 3, SPREAD.h - 4, PARCH[2]);
-      const sz = 66; ctx.drawImage(pageSigil(page, sz, PAGE_INK, true), Math.round(SPINE + (half - sz) / 2), Math.round(y + (SPREAD.h - sz) / 2));
+      drawRightPage(page, y);
     } else {
       if (A.pages) paint(6, A.spine - 6); else
       plot(SPREAD.x + 2, y + 2, half - 3, SPREAD.h - 4, PARCH[2]);
-      ctx.font = FONT; ctx.textAlign = "left"; ctx.fillStyle = PAGE_INK;
-      wrap(page.name, 14).slice(0, 2).forEach((l, k) => ctx.fillText(l, SPREAD.x + 8, y + 18 + k * 10));
-      for (let k = 1; k <= 5; k++) plot(SPREAD.x + 8 + (k - 1) * 9, y + 44, 7, 7, k <= page.tier ? RARITY[k].c : PARCH[1]);
-      ctx.fillStyle = "#6a5638";
-      ctx.fillText(`UP TO ${RARITY[page.tier].n}`, SPREAD.x + 8, y + 64);
-      ctx.fillText(`${i + 1} / ${t.pages.length}`, SPREAD.x + 8, y + SPREAD.h - 10);
+      drawLeftPage(t, page, i, y);
     }
   }
 
