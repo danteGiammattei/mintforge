@@ -98,7 +98,7 @@ const S = {
   motes: [],
 };
 
-const { ctx, view, stop } = stage(cv, { step: frame });
+const { ctx, view, stop } = stage(cv, { step: frame, bleed: true });
 const grain = grainLayer();
 const px = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 
@@ -109,7 +109,7 @@ function speak(text, hold = 2.2) {
 
 /* ── the lit slot ────────────────────────────────────────── */
 function drawGap(flick) {
-  px(0, 0, W, H, P.wall);
+  px(view.L, view.T, view.FW, view.FH, P.wall);
   const A = [0x0b, 0x0d, 0x12], B = [0x39, 0x42, 0x56];
   for (let y = 0; y < H; y++) {
     const d = Math.abs(y - 212) / (H * 0.38);
@@ -117,8 +117,8 @@ function drawGap(flick) {
     if (k <= 0.03) continue;
     px(GX, y, GW, 1, "rgb(" + Math.round(lerp(A[0], B[0], k)) + "," + Math.round(lerp(A[1], B[1], k)) + "," + Math.round(lerp(A[2], B[2], k)) + ")");
   }
-  px(GX - 3, 0, 3, H, P.jamb); px(GX + GW, 0, 3, H, P.jamb);
-  px(GX - 1, 0, 1, H, "#000"); px(GX + GW, 0, 1, H, "#000");
+  px(GX - 3, view.T, 3, view.FH, P.jamb); px(GX + GW, view.T, 3, view.FH, P.jamb);
+  px(GX - 1, view.T, 1, view.FH, "#000"); px(GX + GW, view.T, 1, view.FH, "#000");
 }
 
 /* his stall's lantern, somewhere beyond him, high in the gap: lit once
@@ -159,22 +159,38 @@ const lookNow = () => SEASONS[bus.season?.()]?.look || null;
  * red envelope leaning on them. The frame (drawEventFrame): lanterns
  * strung across the top, embers drifting along the foot. */
 const SKYLANTERNS = Array.from({ length: 12 }, (_, i) => ({ x: (i * 0.37) % 1, y: (i * 53.1) % 300, v: 0.12 + ((i * 7) % 5) / 40, ph: i * 1.7 }));
-function paperLantern(x, y, s, lit) {
-  ctx.globalAlpha = 0.18 * lit; px(x - 3 * s, y - 2 * s, 11 * s, 12 * s, "#ff9a50"); ctx.globalAlpha = 1;
-  px(x, y - 3 * s, 5 * s, s, "#c8a040");                                       // its cap
-  px(x - s, y - 2 * s, 7 * s, 6 * s, "#b8281e"); px(x, y - 3 * s + s, 5 * s, 8 * s, "#b8281e");
-  for (let k = 0; k < 3; k++) px(x + (k * 2) * s, y - 2 * s, s, 8 * s, "#8a1a14");   // its ribs
-  ctx.globalAlpha = 0.55 * lit; px(x + s, y, 3 * s, 3 * s, "#ffc070"); ctx.globalAlpha = 1;
-  px(x, y + 6 * s, 5 * s, s, "#c8a040");
-  px(x + 2 * s, y + 7 * s, s, 4 * s, "#c8a040");                               // the tassel
+// Dante's painted lantern, at the two sizes the door wants it
+const LANTERN = { sm: null, lg: null };
+if (typeof Image !== "undefined") for (const [k, n] of [["sm", 28], ["lg", 44]]) {
+  const im = new Image(); im.onload = () => { LANTERN[k] = im; }; im.src = `/sprites/lantern-${n}.png`;
+}
+// a lantern's light: round, warm, soft at its edge
+function lanternGlow(x, y, r, a) {
+  const g = ctx.createRadialGradient(x, y, 1, x, y, r);
+  g.addColorStop(0, `rgba(255,150,80,${0.32 * a})`); g.addColorStop(1, "rgba(255,150,80,0)");
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+// a lantern hung from (x, y), its cap's middle at that point
+function hungLantern(im, x, y, lit) {
+  if (!im) return;
+  lanternGlow(x, y + im.height * 0.3, im.width * 1.4, lit);
+  ctx.drawImage(im, Math.round(x - im.width / 2), Math.round(y));
+}
+// one put down on its side, in front of everything, the light low in it
+function drawLunarFore() {
+  if (lookNow() !== "lunar" || !LANTERN.lg) return;
+  const im = LANTERN.lg, lit = view.calm ? 0.8 : 0.65 + 0.15 * Math.sin(S.t * 0.05);
+  const x = 128, y = 392;                                   // where its body rests
+  lanternGlow(x + im.height * 0.3, y - im.width * 0.4, im.height * 0.8, lit);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-Math.PI / 2);   // its top to the left, the tassel trailing right
+  ctx.drawImage(im, 0, 0);
+  ctx.restore();
+  ctx.globalAlpha = 0.5; px(x - 1, y, im.height - 10, 1, "#050304"); ctx.globalAlpha = 1;   // its shadow on the floor
 }
 function drawLunar() {
   const flick = view.calm ? 1 : 0.85 + 0.15 * Math.sin(S.t * 0.13) * Math.sin(S.t * 0.07 + 1);
   // the night through the slot, a little warm at its foot
   const FY = 300;
-  ctx.globalAlpha = 0.35; px(GX, FY - 30, GW, 30, "#3a1a18"); ctx.globalAlpha = 1;
-  px(GX, FY, GW, 12, "#1a1214");
-  for (let i = 0; i < 6; i++) px(GX + 2 + i * 8, FY - 4 - (i % 3) * 2, 6, 4 + (i % 3) * 2, "#120c0e");   // the rooftops far off
   // a firework, far off, every so often
   if (!view.calm) {
     const cyc = S.t % 180, bx = GX + 10 + ((S.t / 180 | 0) * 17) % (GW - 20), byy = 170 + ((S.t / 180 | 0) * 29) % 60;
@@ -198,8 +214,8 @@ function drawLunar() {
   }
   ctx.globalAlpha = 1;
   // the lantern by the door, where the wreath would hang
-  px(39, 128, 1, 18, "#2a1a10");
-  paperLantern(36, 150, 2, flick);
+  px(41, 120, 1, 22, "#2a1a10");
+  hungLantern(LANTERN.sm, 41, 142, flick);
   // mandarins at the wall's foot, an envelope leaning on them
   ctx.globalAlpha = 0.8;
   for (const [mx, my] of [[8, 286], [18, 288], [13, 280], [28, 289]]) {
@@ -271,20 +287,21 @@ function drawWinter() {
 const BULBS = ["#ff5a4a", "#ffd060", "#5ab0ff", "#6ae07a", "#ff8ad8"];
 function drawLunarFrame() {
   // a cord swagged along the top, a lantern hung at every low point
-  const sag = x => 2 + Math.round(Math.sin(((x % 49) / 49) * Math.PI) * 4);
-  for (let x = 0; x < W; x++) px(x, sag(x), 1, 1, "#2a1410");
-  for (let i = 0, x = 24; x < W; i++, x += 49) {
+  const sag = x => 2 + Math.round(Math.sin(((((x % 49) + 49) % 49) / 49) * Math.PI) * 5);
+  const x0 = view.L - ((view.L % 49) + 49) % 49, x1 = view.L + view.FW;
+  for (let x = view.L; x < x1; x++) px(x, sag(x), 1, 1, "#2a1410");
+  for (let i = 0, x = x0 + 24; x < x1; i++, x += 49) {
     const lit = view.calm ? 1 : 0.8 + 0.2 * Math.sin(S.t * 0.08 + i);
-    px(x + 1, sag(x), 1, 3, "#2a1410");
-    paperLantern(x - 1, sag(x) + 6, 1, lit);
+    px(x, sag(x), 1, 4, "#2a1410");
+    hungLantern(LANTERN.sm, x, sag(x) + 3, lit);
   }
   // embers along the foot, drifting up a little and gone
-  for (let x = 0; x < W; x++) {
+  for (let x = view.L; x < view.L + view.FW; x++) {
     const h = 2 + (((x * 2654435761) >>> 28) % 3);
-    ctx.globalAlpha = 0.25; px(x, H - h, 1, h, "#5a1a10"); ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.25; px(x, view.T + view.FH - h, 1, h, "#5a1a10"); ctx.globalAlpha = 1;
   }
   if (!view.calm) for (let k = 0; k < 8; k++) {
-    const t = ((S.t * 0.6 + k * 37) % 90) / 90, ex = (k * 47 + Math.sin(S.t * 0.04 + k) * 4 + W) % W, ey = H - 2 - t * 40;
+    const t = ((S.t * 0.6 + k * 37) % 90) / 90, ex = (k * 47 + Math.sin(S.t * 0.04 + k) * 4 + view.FW * 4) % view.FW + view.L, ey = H - 2 - t * 40;
     ctx.globalAlpha = 1 - t; px(ex, ey, 1, 1, k % 2 ? "#ffb050" : "#ff7040"); ctx.globalAlpha = 1;
   }
 }
@@ -293,11 +310,11 @@ function drawEventFrame() {
   if (!bus.season?.()) return;
   if (lookNow() === "lunar") return drawLunarFrame();
   // the wire, swagged between hooks along the top edge
-  const sag = x => 3 + Math.round(Math.sin(((x % 49) / 49) * Math.PI) * 5);
-  for (let x = 0; x < W; x++) px(x, sag(x), 1, 1, "#1a2018");
-  for (let x = 0; x < W; x += 49) px(x, 0, 1, 4, "#1a2018");
+  const sag = x => 3 + Math.round(Math.sin(((((x % 49) + 49) % 49) / 49) * Math.PI) * 5);
+  for (let x = view.L; x < view.L + view.FW; x++) px(x, sag(x), 1, 1, "#1a2018");
+  for (let x = view.L - ((view.L % 49) + 49) % 49; x < view.L + view.FW; x += 49) px(x, 0, 1, 4, "#1a2018");
   // a bulb every eleven pixels, twinkling in a slow chase
-  for (let i = 0, x = 5; x < W; i++, x += 11) {
+  for (let i = 0, x = view.L - ((view.L % 11) + 11) % 11 + 5; x < view.L + view.FW; i++, x += 11) {
     const y = sag(x) + 1, c = BULBS[i % BULBS.length];
     const on = view.calm ? 1 : 0.55 + 0.45 * Math.max(0, Math.sin(S.t * 0.05 - i * 0.9));
     ctx.globalAlpha = 0.22 * on; px(x - 3, y - 1, 8, 8, c); ctx.globalAlpha = 0.4 * on; px(x - 1, y, 4, 5, c);
@@ -306,12 +323,13 @@ function drawEventFrame() {
     px(x, y + 1, 2, 3, c); ctx.globalAlpha = 0.35 + 0.65 * on; px(x, y + 1, 1, 1, "#ffffff"); ctx.globalAlpha = 1;
   }
   // snow banked along the foot of the screen, lumpy, lit cold
-  for (let x = 0; x < W; x++) {
+  for (let x = view.L; x < view.L + view.FW; x++) {
     const h = 6 + Math.round(2 * Math.sin(x * 0.11) + 1.5 * Math.sin(x * 0.37 + 1) + (((x * 7) % 5) === 0 ? 1 : 0));
-    px(x, H - h, 1, h, "#a8b6cc"); px(x, H - h, 1, 1, "#eef4ff"); if (h > 6) px(x, H - h + 1, 1, 1, "#d8e2f0");
+    const B = view.T + view.FH;
+    px(x, B - h, 1, h, "#a8b6cc"); px(x, B - h, 1, 1, "#eef4ff"); if (h > 6) px(x, B - h + 1, 1, 1, "#d8e2f0");
   }
   if (!view.calm) for (let k = 0; k < 3; k++) {                                // a glint or two in it
-    const gx = (k * 67 + (S.t >> 4) * 23) % W, gy = H - 4 - (k % 2) * 2;
+    const gx = (k * 67 + (S.t >> 4) * 23) % view.FW + view.L, gy = view.T + view.FH - 4 - (k % 2) * 2;
     ctx.globalAlpha = 0.5 + 0.5 * Math.sin(S.t * 0.2 + k); px(gx, gy, 1, 1, "#ffffff"); ctx.globalAlpha = 1;
   }
 }
@@ -521,11 +539,11 @@ function drawDrawer() {
   if (S.drawer <= 0.001) return;
   const top = drawerTop(), scrolls = bus.scrolls();
   ctx.globalAlpha = 0.72 * S.drawer;
-  px(0, 0, W, H, "#020305");
+  px(view.L, view.T, view.FW, view.FH, "#020305");
   ctx.globalAlpha = 1;
-  px(0, top, W, DRAWER_H, P.panel);
-  px(0, top, W, 1, P.panelLine);
-  px(0, top + 1, W, 1, "#000");
+  px(view.L, top, view.FW, DRAWER_H + H, P.panel);
+  px(view.L, top, view.FW, 1, P.panelLine);
+  px(view.L, top + 1, view.FW, 1, "#000");
 
   ctx.fillStyle = INK.cold; ctx.font = FONT;
   ctx.textAlign = "left";
@@ -612,9 +630,10 @@ function stepGive() {
         // his praise first, then what he makes of it: how near the next
         // chest is, in words, by the same measure as his posture
         S.say = [...(S.res.hints || [])];
-        // a run of fine scrolls: he says so, and pays the more for it
-        if (S.res.boosted) S.say.unshift(`${S.res.streakPeak || S.res.streak} FINE ONES IN A ROW. HE PAYS HALF AGAIN FOR THAT.`);
-        else if (S.res.streak === STREAK.at - 1) S.say.push("TWO FINE ONES. ONE MORE AND HE PAYS HALF AGAIN.");
+        // a run of fine scrolls of one tier: he says so, and pays the more for it
+        const tierName = t => RARITY[t]?.n || "FINE";
+        if (S.res.boosted) S.say.unshift(`${S.res.streakPeak || S.res.streak} ${tierName(S.res.streakPeakTier ?? S.res.streakTier)} IN A ROW. HE PAYS HALF AGAIN FOR THAT.`);
+        else if (S.res.streak === STREAK.at - 1) S.say.push(`TWO ${tierName(S.res.streakTier)} IN A ROW. ONE MORE ${tierName(S.res.streakTier)} AND HE PAYS HALF AGAIN.`);
         if (!(S.res.chests || []).length) S.say.push(LEAN_LINES[Math.min(LEAN_LINES.length - 1, S.res.lean | 0)]);
         if (S.say.length) speak(S.say.shift());
       }
@@ -755,6 +774,7 @@ function frame() {
   const palm = drawHand(cx, S.reach, S.curl);
   drawGlow(palm, S.glow);
   drawArriving(cx);
+  drawLunarFore();
 
   // our hand, and the scroll either in it or in flight
   const grip = (S.mode === "give") ? drawOurHand(S.ourK, !S.orb || S.orb.t < 0.04, S.giftR) : null;
@@ -780,16 +800,16 @@ function frame() {
 
   // the room's own darkness goes over the scene; words and the satchel
   // go over that, so they are never dimmed below what can be read
-  grain(ctx, S.t, view.calm);
+  grain(ctx, S.t, view.calm, view);
   const vg = ctx.createRadialGradient(W * 0.56, H * 0.54, 40, W * 0.56, H * 0.54, H * 0.82);
   vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.74)");
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-  feather(ctx, SURROUND);
+  ctx.fillStyle = vg; ctx.fillRect(view.L, view.T, view.FW, view.FH);
+  feather(ctx, SURROUND, 14, view.FW, view.FH, view.L, view.T);
   drawEventFrame();
   drawLine();
   drawDrawer();
 
-  if (S.dark > 0) { ctx.globalAlpha = S.dark; ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+  if (S.dark > 0) { ctx.globalAlpha = S.dark; ctx.fillStyle = "#000"; ctx.fillRect(view.L, view.T, view.FW, view.FH); ctx.globalAlpha = 1; }
 
   // swipe affordance, only when nothing is happening
   if (S.mode === "idle" && S.drawer < 0.01 && bus.invite?.() === "first") {

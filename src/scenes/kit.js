@@ -10,6 +10,12 @@
  *  · calm     true when the player has asked for reduced motion. Scenes
  *             hold their flicker, grain, sway and shake still.
  *  · pointer  canvas-space coordinates for a pointer event.
+ *  · bleed    a scene that asks for it gets a canvas grown to fill its
+ *             box at the same whole-pixel scale, the scene's own w × h
+ *             centred in it. Scene coordinates are unchanged: view.L,
+ *             view.T, view.FW, view.FH give the whole visible rectangle
+ *             in them (L and T are zero or less), for whatever should
+ *             reach the screen's edges (a wall, a vignette, a drawer).
  * ══════════════════════════════════════════════════════════════════════ */
 
 export const W = 195, H = 422;
@@ -28,10 +34,14 @@ export const INK = {
 
 const STEP = 1000 / 60;
 
-export function stage(cv, { w = W, h = H, step }) {
+const BLEED = new WeakMap();
+
+export function stage(cv, { w = W, h = H, step, bleed = false }) {
   cv.width = w; cv.height = h;
   const ctx = cv.getContext("2d");
   ctx.imageSmoothingEnabled = false;
+  const view = { calm: false, L: 0, T: 0, FW: w, FH: h };
+  BLEED.set(cv, view);
 
   function fit() {
     const box = cv.parentElement;
@@ -40,14 +50,18 @@ export function stage(cv, { w = W, h = H, step }) {
     const raw = Math.min(box.clientWidth / w, box.clientHeight / h);
     if (!(raw > 0)) return;
     const s = Math.max(1 / dpr, Math.floor(raw * dpr) / dpr);
-    cv.style.width = w * s + "px"; cv.style.height = h * s + "px";
+    let cw = w, ch = h;
+    if (bleed) { cw = Math.max(w, Math.floor(box.clientWidth / s)); ch = Math.max(h, Math.floor(box.clientHeight / s)); }
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; ctx.imageSmoothingEnabled = false; }
+    view.L = -Math.floor((cw - w) / 2); view.T = -Math.floor((ch - h) / 2); view.FW = cw; view.FH = ch;
+    cv.style.width = cw * s + "px"; cv.style.height = ch * s + "px";
   }
   const ro = window.ResizeObserver ? new ResizeObserver(fit) : null;
   if (ro && cv.parentElement) ro.observe(cv.parentElement);
   window.addEventListener("resize", fit);
 
   const mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
-  const view = { calm: !!mq?.matches };
+  view.calm = !!mq?.matches;
   const onMq = () => { view.calm = !!mq.matches; };
   mq?.addEventListener?.("change", onMq);
 
@@ -56,7 +70,10 @@ export function stage(cv, { w = W, h = H, step }) {
     if (!alive) return;
     acc += Math.min(100, now - (last || now)); last = now;
     let n = 0;
-    while (acc >= STEP && n < 3) { step(); acc -= STEP; n++; }
+    while (acc >= STEP && n < 3) {
+      if (bleed) { ctx.setTransform(1, 0, 0, 1, -view.L, -view.T); ctx.clearRect(view.L, view.T, view.FW, view.FH); }
+      step(); acc -= STEP; n++;
+    }
     if (acc > STEP) acc = 0;                        // fell behind: drop it, do not spiral
     raf = requestAnimationFrame(tick);
   }
@@ -82,7 +99,9 @@ export function stage(cv, { w = W, h = H, step }) {
 }
 
 export function pointer(cv, e, w = W, h = H) {
-  const r = cv.getBoundingClientRect();
+  const r = cv.getBoundingClientRect(), v = BLEED.get(cv);
+  if (v && (v.FW !== w || v.FH !== h))                 // a bled canvas: its own size, less the margin
+    return { x: (e.clientX - r.left) / r.width * v.FW + v.L, y: (e.clientY - r.top) / r.height * v.FH + v.T };
   return { x: (e.clientX - r.left) / r.width * w, y: (e.clientY - r.top) / r.height * h };
 }
 
@@ -116,18 +135,24 @@ export function grainLayer(w = W, h = H) {
     g.putImageData(img, 0, 0);
     tiles.push(c);
   }
-  return (ctx, t, calm) => ctx.drawImage(tiles[calm ? 0 : (t >> 1) & 3], 0, 0);
+  // with a view, tiled out over the whole of a bled canvas
+  return (ctx, t, calm, v) => {
+    const tile = tiles[calm ? 0 : (t >> 1) & 3];
+    if (!v) return ctx.drawImage(tile, 0, 0);
+    for (let x = v.L - ((v.L % w) + w) % w; x < v.L + v.FW; x += w) for (let y = v.T - ((v.T % h) + h) % h; y < v.T + v.FH; y += h) ctx.drawImage(tile, x, y);
+  };
 }
 
 /* Fade the scene's four edges into the colour of the page around it, so
  * the canvas has no visible border on a screen wider or taller than it. */
-export function feather(ctx, [r, g, b], px = 14, w = W, h = H) {
+export function feather(ctx, [r, g, b], px = 14, w = W, h = H, x0 = 0, y0 = 0) {
   const solid = `rgb(${r},${g},${b})`, clear = `rgba(${r},${g},${b},0)`;
   const band = (x0, y0, x1, y1, x, y, ww, hh) => {
     const gr = ctx.createLinearGradient(x0, y0, x1, y1);
     gr.addColorStop(0, solid); gr.addColorStop(1, clear);
     ctx.fillStyle = gr; ctx.fillRect(x, y, ww, hh);
   };
-  band(0, 0, px, 0, 0, 0, px, h);  band(w, 0, w - px, 0, w - px, 0, px, h);
-  band(0, 0, 0, px, 0, 0, w, px);  band(0, h, 0, h - px, 0, h - px, w, px);
+  const X = x0 + w, Y = y0 + h;
+  band(x0, 0, x0 + px, 0, x0, y0, px, h);  band(X, 0, X - px, 0, X - px, y0, px, h);
+  band(0, y0, 0, y0 + px, x0, y0, w, px);  band(0, Y, 0, Y - px, x0, Y - px, w, px);
 }

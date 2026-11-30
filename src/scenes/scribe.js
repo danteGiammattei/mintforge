@@ -72,7 +72,7 @@ const S = {
   fresh: bus.firstTime(),
 };
 
-const { ctx, view, stop } = stage(cv, { step: frame });
+const { ctx, view, stop } = stage(cv, { step: frame, bleed: true });
 const plot = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); };
 
 const look = () => SEASONS[bus.season?.()]?.look || null;
@@ -81,18 +81,18 @@ function note(text, hold = 3) { S.note = text; S.noteA = hold; bus.say(text); }
 
 /* ─── the desk, lit by one candle off to the left ─────────────────── */
 function drawRoom(flick) {
-  plot(0, 0, W, H, P.room);
+  plot(view.L, view.T, view.FW, view.FH, P.room);
   // the pool of candlelight, falling off hard
   for (let y = 0; y < H; y++) {
     const d = Math.abs(y - 190) / (H * 0.52);
     const k = Math.max(0, 1 - d * d) * flick;
     if (k <= 0.04) continue;
     const a = [0x0c, 0x0a, 0x07], b = [0x2a, 0x21, 0x14];
-    plot(0, y, W, 1, "rgb(" + Math.round(a[0] + (b[0] - a[0]) * k) + "," + Math.round(a[1] + (b[1] - a[1]) * k) + "," + Math.round(a[2] + (b[2] - a[2]) * k) + ")");
+    plot(view.L, y, view.FW, 1, "rgb(" + Math.round(a[0] + (b[0] - a[0]) * k) + "," + Math.round(a[1] + (b[1] - a[1]) * k) + "," + Math.round(a[2] + (b[2] - a[2]) * k) + ")");
   }
   // the desk's far edge
-  plot(0, 66, W, 2, P.deskEdge);
-  plot(0, 68, W, 3, P.deskA);
+  plot(view.L, 66, view.FW, 2, P.deskEdge);
+  plot(view.L, 68, view.FW, 3, P.deskA);
   // in the Lantern Days, two mandarins on the desk's edge, a leaf still on one
   if (look() === "lunar") {
     for (const [mx, my] of [[156, 58], [168, 60]]) {
@@ -393,8 +393,9 @@ function drawSeal() {
   // so the ink can shine
   const dark = Math.min(1, e * 2);
   ctx.globalAlpha = 0.92 * dark;
-  plot(0, 0, W, SHEET.y, `rgb(${SURROUND})`); plot(0, SHEET.y + SHEET.h, W, H, `rgb(${SURROUND})`);
-  plot(0, SHEET.y, SHEET.x, SHEET.h, `rgb(${SURROUND})`); plot(SHEET.x + SHEET.w, SHEET.y, W, SHEET.h, `rgb(${SURROUND})`);
+  const L = view.L, T = view.T, R = view.L + view.FW, B = view.T + view.FH;
+  plot(L, T, view.FW, SHEET.y - T, `rgb(${SURROUND})`); plot(L, SHEET.y + SHEET.h, view.FW, B - SHEET.y - SHEET.h, `rgb(${SURROUND})`);
+  plot(L, SHEET.y, SHEET.x - L, SHEET.h, `rgb(${SURROUND})`); plot(SHEET.x + SHEET.w, SHEET.y, R - SHEET.x - SHEET.w, SHEET.h, `rgb(${SURROUND})`);
   ctx.globalAlpha = 0.6 * dark; plot(SHEET.x, SHEET.y, SHEET.w, SHEET.h, "#050403");
   ctx.globalAlpha = 1;
 
@@ -551,7 +552,7 @@ function frame() {
   S.t++;
   const flick = view.calm ? 0.95 : 0.88 + Math.sin(S.t * 0.05) * 0.07 + Math.sin(S.t * 0.17) * 0.04 + Math.random() * 0.04;
   drawRoom(flick);
-  feather(ctx, SURROUND, 16);
+  feather(ctx, SURROUND, 16, view.FW, view.FH, view.L, view.T);
   ctx.drawImage(sheetLayer, SHEET.x - 2, SHEET.y - 2);
   drawCocoa();
   drawStrokes();
