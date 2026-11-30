@@ -20,6 +20,11 @@
  *  was read); every statement after it runs only where that token
  *  stands. A losing race changes nothing at all.
  *
+ *  A chest (an event's present or envelope too) can go on the block the
+ *  same way: its row moves into the listing as { kind: "chest", id,
+ *  tier, season, grade } and back into chests when it is settled. Not
+ *  scrolls: those are for the goblin.
+ *
  *  Not listable: the collectable sets (the Magi's gifts, the astral
  *  coins, of which a vault holds one per sign), locked coins and coins
  *  still to be brushed.
@@ -45,8 +50,12 @@ async function gate(db, pid) {
   return ps;
 }
 
-// a coin row back into a vault, if the token stands
+const isChest = row => row?.kind === "chest";
+// a lot back to someone, if the token stands: a coin into the vault, a chest into the satchel
 function giveCoin(db, pid, row, now, guard) {
+  if (isChest(row)) return db.prepare(
+    `INSERT INTO chests (id, player_id, tier, created_at, season, grade) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${guard}`
+  ).bind(row.id, pid, row.tier | 0, now, row.season || null, row.grade | 0);
   const vals = KEEP.map(k => row[k] ?? null);
   return db.prepare(
     `INSERT INTO coins (${KEEP.join(", ")}, player_id, locked, dusty, acquired_at)
@@ -69,7 +78,7 @@ export async function settleOne(db, a, now) {
   if (a.bidder_id != null) {
     const paid = a.bid - Math.floor(a.bid * AUCTION.cut);
     stmts.push(giveCoin(db, a.bidder_id, row, now, guard));
-    stmts.push(journalStmt(db, a.bidder_id, asCoin(row), guard));
+    if (!isChest(row)) stmts.push(journalStmt(db, a.bidder_id, asCoin(row), guard));
     stmts.push(note(db, a.bidder_id, "won", a, a.bid, now, guard));
     if (a.seller_id != null) {
       stmts.push(db.prepare(`UPDATE player_state SET marks = marks + ?2 WHERE player_id = ?1 AND ${guard}`).bind(a.seller_id, paid));
@@ -131,10 +140,11 @@ export async function stockHouse(db, now) {
 /* ─── the actions ─────────────────────────────────────────────────── */
 
 const bare = row => { const c = coinOut(row); delete c.locked; return c; };
+const chestOut = row => ({ id: row.id, tier: row.tier | 0, season: row.season || null });
 const out = (a, pid) => {
-  const c = bare(JSON.parse(a.coin));
+  const row = JSON.parse(a.coin), chest = isChest(row);
   return {
-    id: a.id, coin: c, start: a.start_price, bid: a.bid, bids: a.bids, endsAt: a.ends_at, next: nextBid(a),
+    id: a.id, coin: chest ? null : bare(row), chest: chest ? chestOut(row) : null, start: a.start_price, bid: a.bid, bids: a.bids, endsAt: a.ends_at, next: nextBid(a),
     seller: a.seller_id == null ? null : a.seller_name || "?", house: a.seller_id == null,
     mine: a.seller_id === pid, leading: a.bidder_id === pid,
   };
@@ -154,12 +164,14 @@ export async function auctions(db, pid, body, { now }) {
 
 export async function list(db, pid, body, { now }) {
   await gate(db, pid);
-  if (!idOk(body.coinId)) throw new Refusal("Which coin?");
+  const wantChest = body.chestId != null;
+  if (wantChest ? !idOk(body.chestId) : !idOk(body.coinId)) throw new Refusal(wantChest ? "Which chest?" : "Which coin?");
   const price = body.price, minutes = body.minutes;
   if (!Number.isInteger(price) || price < 1 || price > AUCTION.maxPrice) throw new Refusal("Set a starting price");
   if (!Number.isInteger(minutes) || minutes < AUCTION.minutes[0] || minutes > AUCTION.minutes[1]) throw new Refusal("Between ten minutes and seven days");
   const open = await db.prepare(`SELECT COUNT(*) AS n FROM auctions WHERE seller_id = ?1 AND settled = 0`).bind(pid).first();
   if ((open?.n || 0) >= AUCTION.openPerPlayer) throw new Refusal(`You have ${AUCTION.openPerPlayer} up already`, 409);
+  if (wantChest) return listChest(db, pid, body.chestId, price, minutes, now);
   const c = await db.prepare(`SELECT * FROM coins WHERE id = ?1 AND player_id = ?2 AND dusty = 0`).bind(body.coinId, pid).first();
   if (!c) throw new Refusal("That coin is gone", 404);
   if (c.relic || c.sign != null) throw new Refusal("That one belongs to a set. It is not for the block", 409);
@@ -178,12 +190,29 @@ export async function list(db, pid, body, { now }) {
   return { auctionId: id, coinId: c.id, endsAt: made.ends_at };
 }
 
+// a chest from the satchel onto the block: moved whole, as the coin is
+async function listChest(db, pid, chestId, price, minutes, now) {
+  const ch = await db.prepare(`SELECT id, tier, season, grade FROM chests WHERE id = ?1 AND player_id = ?2`).bind(chestId, pid).first();
+  if (!ch) throw new Refusal("That chest is gone", 404);
+  const id = "a_" + randomHex(8), row = { kind: "chest", id: ch.id, tier: ch.tier, season: ch.season || null, grade: ch.grade || 0 };
+  await db.batch([
+    db.prepare(
+      `INSERT INTO auctions (id, seller_id, coin, start_price, created_at, ends_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM chests WHERE id = ?7 AND player_id = ?2)`
+    ).bind(id, pid, JSON.stringify(row), price, now, now + minutes * 60_000, ch.id),
+    db.prepare(`DELETE FROM chests WHERE id = ?1 AND player_id = ?2 AND EXISTS (SELECT 1 FROM auctions WHERE id = ?3)`).bind(ch.id, pid, id),
+  ]);
+  const made = await db.prepare(`SELECT id, ends_at FROM auctions WHERE id = ?1`).bind(id).first();
+  if (!made) throw new Refusal("That chest is gone", 409);
+  return { auctionId: id, chestId: ch.id, endsAt: made.ends_at };
+}
+
 export async function bid(db, pid, body, { now }) {
   const ps = await gate(db, pid);
   if (!idOk(body.auctionId)) throw new Refusal("Which one?");
   const a = await db.prepare(`SELECT * FROM auctions WHERE id = ?1`).bind(body.auctionId).first();
   if (!a || a.settled || a.ends_at <= now) throw new Refusal("The hammer has fallen on that one", 409);
-  if (a.seller_id === pid) throw new Refusal("You can't bid on your own coin", 409);
+  if (a.seller_id === pid) throw new Refusal("You can't bid on your own lot", 409);
   if (a.bidder_id === pid) throw new Refusal("Yours is the bid to beat", 409);
   const amount = body.amount;
   if (!Number.isInteger(amount) || amount > AUCTION.maxPrice) throw new Refusal("How much?");
@@ -219,12 +248,16 @@ export async function withdraw(db, pid, body, { now }) {
   ]);
   const ok = await db.prepare(`SELECT 1 FROM auctions WHERE id = ?1 AND token = ?2`).bind(a.id, tok).first();
   if (!ok) throw new Refusal("Someone has bid. It stays up", 409);
-  return { auctionId: a.id, coinId: JSON.parse(a.coin).id };
+  const row = JSON.parse(a.coin);
+  return { auctionId: a.id, ...(isChest(row) ? { chestId: row.id } : { coinId: row.id }) };
 }
 
 /* What happened while you were away, once (loadState). */
 export async function takeNotes(db, pid) {
   const rows = (await db.prepare(
     `DELETE FROM auction_notes WHERE player_id = ?1 RETURNING kind, auction_id, amount, coin`).bind(pid).all()).results || [];
-  return rows.map(r => ({ kind: r.kind, auctionId: r.auction_id, amount: r.amount, coin: r.coin ? bare(JSON.parse(r.coin)) : null }));
+  return rows.map(r => {
+    const row = r.coin ? JSON.parse(r.coin) : null;
+    return { kind: r.kind, auctionId: r.auction_id, amount: r.amount, coin: row && !isChest(row) ? bare(row) : null, chest: isChest(row) ? chestOut(row) : null };
+  });
 }

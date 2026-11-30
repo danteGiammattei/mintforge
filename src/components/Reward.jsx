@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import ChestPic from "./ChestPic.jsx";
 import Sprite from "../ui/Sprite.jsx";
 import { loadGifts } from "../lib/presentArt.js";
 import { PROFILE_FX, RELICS, relicOf, eventById, SEASONS } from "../../shared/events.js";
@@ -202,6 +203,7 @@ function Body({ r }) {
         {r.notes.slice(0, 6).map((nt, i) => (
           <li key={i} className="row" style={{ gap: 10 }}>
             {nt.coin && <CoinCanvas coin={hydrate(nt.coin)} size={48} aura={false}/>}
+            {nt.chest && <div style={{ width: 48, display: "grid", placeItems: "center" }}><ChestPic chest={nt.chest} small/></div>}
             <div style={{ display: "grid", gap: 2, textAlign: "left" }}>
               <span className={nt.kind === "won" || nt.kind === "sold" ? "t-gold" : "t-dim"}>{SAY[nt.kind] || nt.kind.toUpperCase()}</span>
               {nt.amount != null && (
@@ -209,7 +211,7 @@ function Body({ r }) {
                   <PixelIcon name="mark" size={10}/>
                   {nt.kind === "sold" ? `${nt.amount.toLocaleString()} TO YOU, AFTER THE HOUSE'S TENTH`
                     : nt.kind === "outbid" ? `SOMEONE BID ${nt.amount.toLocaleString()}. YOUR MARKS ARE BACK`
-                    : `${nt.amount.toLocaleString()} PAID. IT IS IN YOUR VAULT`}
+                    : `${nt.amount.toLocaleString()} PAID. IT IS IN YOUR ${nt.chest ? "SATCHEL" : "VAULT"}`}
                 </span>
               )}
             </div>

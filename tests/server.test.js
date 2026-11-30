@@ -1373,3 +1373,36 @@ test("the record: opening a chest is counted, and the profile's record reads the
   assert.equal(rec["DUELS WON"], "2 / 3");
   assert.equal(profileRecord()[0][1], 0, "nothing counted yet reads 0");
 });
+
+test("auction: a chest (a present too) can go on the block, and goes to the winner's satchel, unopened", async () => {
+  const { db, sam, bea, T0, as, marks } = await auctionWorld();
+  db.raw.prepare(`INSERT INTO chests (id, player_id, tier, created_at, season, grade) VALUES ('k_lot', ?, 3, 1, 'lunar27', 4), ('k_back', ?, 2, 1, NULL, 0)`).run(sam, sam);
+  const l = (await as(sam, "list", { chestId: "k_lot", price: 50, minutes: 60 })).result;
+  assert.equal(l.chestId, "k_lot");
+  assert.ok(!(await loadState(db, sam, T0)).chests.some(c => c.id === "k_lot"), "out of the satchel while it is up");
+  const lot = (await as(bea, "auctions", {})).result.list.find(a => a.id === l.auctionId);
+  assert.deepEqual(lot.chest, { id: "k_lot", tier: 3, season: "lunar27" }); assert.equal(lot.coin, null);
+  await as(bea, "bid", { auctionId: l.auctionId, amount: 100 });
+  const s = await loadState(db, bea, T0 + 61 * 60_000);
+  assert.deepEqual(s.chests.find(c => c.id === "k_lot"), { id: "k_lot", tier: 3, season: "lunar27" }, "in the winner's satchel, as it was");
+  assert.equal(db.raw.prepare(`SELECT grade FROM chests WHERE id = 'k_lot'`).get().grade, 4, "its grade kept");
+  assert.equal(s.auctionNotes[0].kind, "won"); assert.equal(s.auctionNotes[0].chest.id, "k_lot");
+  assert.equal(marks(sam), 5000 + 90);
+  // one listed and taken back comes home to the satchel
+  const w = (await as(sam, "list", { chestId: "k_back", price: 5, minutes: 60 })).result;
+  assert.equal((await as(sam, "withdraw", { auctionId: w.auctionId })).result.chestId, "k_back");
+  assert.ok((await loadState(db, sam, T0)).chests.some(c => c.id === "k_back"));
+  await assert.rejects(as(sam, "list", { chestId: "k_nope", price: 5, minutes: 60 }), /gone/);
+});
+
+test("what he desires today holds all day, even when a new tome comes", async () => {
+  const { db, pid } = await world();
+  const now = Date.parse("2026-11-20T10:00:00Z");
+  const first = (await loadState(db, pid, now)).craving;
+  assert.ok(first);
+  for (const t of ["hedge", "star", "deep", "crown"]) {
+    db.raw.prepare(`UPDATE player_state SET tomes = json_insert(tomes, '$[#]', ?) WHERE player_id = ?`).run(t, pid);
+    assert.deepEqual((await loadState(db, pid, now + 3600e3)).craving, first, `after ${t}`);
+  }
+  assert.ok((await loadState(db, pid, now + 86400e3)).craving, "and the next day there is a new one");
+});

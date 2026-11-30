@@ -9,11 +9,13 @@ import { AUCTION } from "../../shared/tuning.js";
 import CoinCanvas from "./CoinCanvas.jsx";
 import PixelIcon from "../ui/PixelIcon.jsx";
 import { CoinTile } from "../screens/Vault.jsx";
+import ChestPic, { chestName } from "./ChestPic.jsx";
+import { CHESTS } from "../../shared/tuning.js";
 
 /* ─── THE AUCTION HOUSE ───────────────────────────────────────────────────
  * In the tavern's back room. Every open listing, soonest to close first;
  * bid at or over the next price (your marks are held until you are
- * beaten); list a coin of your own for any starting price and any time
+ * beaten); list a coin or a chest of your own for any starting price and any time
  * from ten minutes to seven days. The goblin puts up two of his own each
  * day. The server keeps the clock and the rules (server/auction.js). */
 
@@ -83,7 +85,7 @@ export default function Auction() {
       <div className="between">
         <h2 className="t-title" style={{ margin: 0 }}>THE AUCTION HOUSE</h2>
         <button className="btn btn-gold" style={{ minHeight: 40, padding: "0 12px" }} disabled={busy} onClick={() => setListing(v => !v)}>
-          {listing ? "CANCEL" : "LIST A COIN"}
+          {listing ? "CANCEL" : "LIST SOMETHING"}
         </button>
       </div>
       <p className="t-dim" style={{ margin: 0, fontStyle: "italic" }}>"{line}"</p>
@@ -116,21 +118,22 @@ export default function Auction() {
 /* One listing: the coin, where the bidding stands, the time left, and a
  * bid you can raise before you place it. */
 function Lot({ a, now, busy, marks, onBid, onWithdraw }) {
-  const c = hydrate(a.coin), m = matterOf(c), r = RARITIES[coinRarity(c)];
+  const ch = a.chest, c = ch ? null : hydrate(a.coin), m = c ? matterOf(c) : null;
+  const r = c ? RARITIES[coinRarity(c)] : { color: ch.season ? "#d8584e" : "var(--candle)", name: chestName(ch) };
   const [amount, setAmount] = useState(a.next);
   useEffect(() => { setAmount(v => Math.max(v, a.next)); }, [a.next]);
   const ms = a.endsAt - now, soon = ms < 5 * 60_000;
   const step = Math.max(1, Math.ceil(a.next * AUCTION.raise));
   return (
     <article className="tile" style={{ display: "grid", gridTemplateColumns: "64px minmax(0, 1fr)", gap: 10, padding: 10, textAlign: "left", alignItems: "start", borderTopColor: r.color }}
-             aria-label={`${r.name} ${m.name} coin, ${a.bid != null ? `bid ${a.bid}` : `starts at ${a.start}`}, ${left(ms)} left`}>
-      <CoinCanvas coin={c} size={64}/>
+             aria-label={`${c ? `${r.name} ${m.name} coin` : chestName(ch).toLowerCase()}, ${a.bid != null ? `bid ${a.bid}` : `starts at ${a.start}`}, ${left(ms)} left`}>
+      {c ? <CoinCanvas coin={c} size={64}/> : <div style={{ width: 64, height: 64, display: "grid", placeItems: "center" }}><ChestPic chest={ch}/></div>}
       <div style={{ display: "grid", gap: 4, minWidth: 0 }}>
         <div className="between" style={{ gap: 6 }}>
-          <span style={{ color: m.hl, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{coinName(c)}</span>
+          <span style={{ color: c ? m.hl : r.color, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c ? coinName(c) : chestName(ch)}</span>
           <span className={soon ? "t-bad" : "t-dim"} style={{ whiteSpace: "nowrap" }}>{left(ms)}</span>
         </div>
-        <span className="t-label"><span style={{ color: r.color }}>{r.name.toUpperCase()}</span> {m.name.toUpperCase()}{c.shiny ? " · SHINY" : ""} · {a.house ? <span className="t-gold">THE GOBLIN</span> : a.mine ? "YOURS" : a.seller.toUpperCase()}</span>
+        <span className="t-label">{c ? <><span style={{ color: r.color }}>{r.name.toUpperCase()}</span> {m.name.toUpperCase()}{c.shiny ? " · SHINY" : ""}</> : ch.season ? "UNOPENED" : `${CHESTS.names[ch.tier]} · UNOPENED`} · {a.house ? <span className="t-gold">THE GOBLIN</span> : a.mine ? "YOURS" : a.seller.toUpperCase()}</span>
         <div className="row" style={{ gap: 6 }}>
           <PixelIcon name="mark" size={12}/>
           <span className="t-gold">{(a.bid ?? a.start).toLocaleString()}</span>
@@ -155,31 +158,48 @@ function Lot({ a, now, busy, marks, onBid, onWithdraw }) {
   );
 }
 
-/* Putting a coin up: which, from what, and for how long. */
+/* Putting something up: a coin or a chest, from what, and for how long. */
 function ListForm({ g, ui, onDone }) {
-  const free = g.coins.filter(c => !c.locked && !c.relic && c.sign == null);
+  const free = g.coins.filter(c => !c.locked && !c.relic && c.sign == null), chests = g.chests || [];
+  const [what, setWhat] = useState("coin");
   const [pick, setPick] = useState(null), [price, setPrice] = useState(""), [n, setN] = useState(1), [unit, setUnit] = useState(1), [busy, setBusy] = useState(false);
-  const minutes = n * UNITS[unit][1], coin = free.find(c => c.id === pick);
-  const ok = coin && +price >= 1 && minutes >= AUCTION.minutes[0] && minutes <= AUCTION.minutes[1];
+  const minutes = n * UNITS[unit][1];
+  const coin = what === "coin" ? free.find(c => c.id === pick) : null, chest = what === "chest" ? chests.find(c => c.id === pick) : null;
+  const ok = (coin || chest) && +price >= 1 && minutes >= AUCTION.minutes[0] && minutes <= AUCTION.minutes[1];
   const go = async () => {
     if (!(await ui.confirm({
       title: "PUT IT UP?",
-      body: `${coinName(coin)} FROM ${(+price).toLocaleString()} MARKS, FOR ${left(minutes * 60_000)}. IT LEAVES YOUR VAULT WHILE IT IS UP. THE HOUSE KEEPS ${Math.round(AUCTION.cut * 100)}% OF THE SALE.`,
+      body: `${coin ? coinName(coin) : `A ${chestName(chest)}`} FROM ${(+price).toLocaleString()} MARKS, FOR ${left(minutes * 60_000)}. IT LEAVES YOUR ${coin ? "VAULT" : "SATCHEL"} WHILE IT IS UP. THE HOUSE KEEPS ${Math.round(AUCTION.cut * 100)}% OF THE SALE.`,
       yes: "LIST IT",
     }))) return;
     setBusy(true);
-    try { await g.act("list", { coinId: coin.id, price: +price, minutes }); feel("sell"); ui.toast("ON THE BLOCK", "good"); onDone(); }
+    try { await g.act("list", { ...(coin ? { coinId: coin.id } : { chestId: chest.id }), price: +price, minutes }); feel("sell"); ui.toast("ON THE BLOCK", "good"); onDone(); }
     catch (e) { ui.toast(e.message, "bad"); feel("error"); }
     setBusy(false);
   };
   return (
     <div className="panel" style={{ padding: 10, display: "grid", gap: 10, background: "var(--stone-1)" }}>
-      <span className="t-label">WHICH COIN</span>
-      {free.length ? (
+      <div className="seg" role="tablist" aria-label="What to list">
+        {[["coin", "A COIN"], ["chest", "A CHEST"]].map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={what === k} onClick={() => { setWhat(k); setPick(null); }}>{l}</button>
+        ))}
+      </div>
+      {what === "coin" ? (free.length ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(76px, 1fr))", gap: 6, maxHeight: 260, overflowY: "auto" }}>
           {free.map(c => <CoinTile key={c.id} coin={c} selected={pick === c.id} onClick={() => setPick(c.id)}/>)}
         </div>
-      ) : <p className="t-dim" style={{ margin: 0 }}>NOTHING YOU CAN LIST. LOCKED COINS AND THE COLLECTABLE SETS STAY HOME.</p>}
+      ) : <p className="t-dim" style={{ margin: 0 }}>NOTHING YOU CAN LIST. LOCKED COINS AND THE COLLECTABLE SETS STAY HOME.</p>)
+      : chests.length ? (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(76px, 1fr))", gridAutoRows: "max-content", gap: 6, maxHeight: 260, overflowY: "auto" }}>
+          {chests.map(c => (
+            <button key={c.id} className="tile" aria-pressed={pick === c.id} onClick={() => setPick(c.id)} aria-label={chestName(c)}
+                    style={{ borderTopColor: c.season ? "#d8584e" : "var(--candle)", outline: pick === c.id ? "2px solid var(--candle)" : "none", padding: 6, display: "grid", justifyItems: "center", gap: 4 }}>
+              <div style={{ height: 52, display: "grid", placeItems: "center" }}><ChestPic chest={c} small/></div>
+              <span className="t-label" style={{ fontSize: "var(--fs-s)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{c.season ? chestName(c) : CHESTS.names[c.tier]}</span>
+            </button>
+          ))}
+        </div>
+      ) : <p className="t-dim" style={{ margin: 0 }}>NO CHESTS IN YOUR SATCHEL. SCROLLS ARE FOR THE GOBLIN, NOT THE BLOCK.</p>}
       <label className="t-label" htmlFor="auc-price">STARTING PRICE</label>
       <input id="auc-price" className="field" inputMode="numeric" placeholder="ANY PRICE" value={price}
              onChange={e => setPrice(e.target.value.replace(/\D/g, "").slice(0, 8))}/>
