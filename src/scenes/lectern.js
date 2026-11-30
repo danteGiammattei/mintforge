@@ -44,7 +44,7 @@ const ARROWS = { back: [8, 168, 24, 30], on: [W - 32, 168, 24, 30] };
 const DESK_TAB = [W - 52, 398, 46, 18];
 
 export function mount(cv, bus) {
-  const { ctx, view, stop } = stage(cv, { step: frame });
+  const { ctx, view, stop } = stage(cv, { step: frame, bleed: true });
   const plot = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); };
   const tomes = bus.tomes();
   const start = bus.chosen();
@@ -161,6 +161,37 @@ export function mount(cv, bus) {
     p(px0 - 3, PLINTH_Y - 1, 6, 1, MOSS[2]);
   }
 
+  // the hall reaches the screen's edges: past its own 195 x 422 the walls
+  // and floor carry on, mirrored out from its edges (made again only when
+  // the screen's shape changes)
+  let wide = null, wideKey = "";
+  function wideHall() {
+    const key = `${view.L},${view.T},${view.FW},${view.FH}`;
+    if (wide && key === wideKey) return wide;
+    wideKey = key; wide = document.createElement("canvas"); wide.width = view.FW; wide.height = view.FH;
+    const c = wide.getContext("2d"), ox = -view.L, oy = -view.T;
+    // the row of the hall, mirrored out to either side, then that whole band mirrored up and down
+    const band = document.createElement("canvas"); band.width = view.FW; band.height = H;
+    const b = band.getContext("2d"), E = 40;
+    b.drawImage(hall, ox, 0);
+    for (let x = ox, k = 0; x > 0; x -= E, k++) {               // leftwards: the wall's first E columns, flipped every other time
+      b.save(); b.translate(x, 0); if (k % 2 === 0) { b.scale(-1, 1); b.drawImage(hall, 0, 0, E, H, 0, 0, E, H); } else b.drawImage(hall, 0, 0, E, H, -E, 0, E, H); b.restore();
+    }
+    for (let x = ox + W, k = 0; x < view.FW; x += E, k++) {     // rightwards: its last E columns
+      b.save(); b.translate(x, 0); if (k % 2 === 0) { b.scale(-1, 1); b.drawImage(hall, W - E, 0, E, H, -E, 0, E, H); } else b.drawImage(hall, W - E, 0, E, H, 0, 0, E, H); b.restore();
+    }
+    c.drawImage(band, 0, oy);
+    for (let y = oy; y > 0; y -= E) { c.save(); c.translate(0, y); c.scale(1, -1); c.drawImage(band, 0, 0, view.FW, E, 0, 0, view.FW, E); c.restore(); }
+    for (let y = oy + H; y < view.FH; y += E) { c.save(); c.translate(0, y + E); c.scale(1, -1); c.drawImage(band, 0, H - E, view.FW, E, 0, 0, view.FW, E); c.restore(); }
+    // and the edges of the screen fall away into the dark
+    const g = c.createRadialGradient(view.FW / 2, view.FH / 2, Math.min(view.FW, view.FH) * 0.35, view.FW / 2, view.FH / 2, Math.max(view.FW, view.FH) * 0.7);
+    g.addColorStop(0, "rgba(7,8,12,0)"); g.addColorStop(1, "rgba(7,8,12,0.75)");
+    c.fillStyle = g; c.fillRect(0, 0, view.FW, view.FH);
+    return wide;
+  }
+  // the DESK tab sits in the screen's lower right corner, however wide the screen
+  const deskTab = () => [view.L + view.FW - 52, Math.min(view.T + view.FH, H + 40) - 24, DESK_TAB[2], DESK_TAB[3]];
+
   // a soft glow round a rectangle, in stepped rings, kept per size and colour
   const halos = new Map();
   function halo(w, h, col, R = 10) {
@@ -270,7 +301,7 @@ export function mount(cv, bus) {
   }
 
   function drawTab() {
-    const [x, y, w, h] = DESK_TAB;
+    const [x, y, w, h] = deskTab();
     plot(x, y, w, h, ST[3]); plot(x, y, w, 1, ST[5]); plot(x, y + h - 1, w, 1, ST[0]);
     ctx.font = FONT; ctx.textAlign = "center"; ctx.fillStyle = INK_ON; ctx.fillText("DESK >", x + w / 2, y + 12);
   }
@@ -279,7 +310,7 @@ export function mount(cv, bus) {
   const OPEN_T = 54, TURN_T = 14, CLOSE_T = 12;
   function frame() {
     S.t++;
-    ctx.drawImage(hall, 0, 0);
+    ctx.drawImage(wideHall(), view.L, view.T);
     drawLight();
     const quick = view.calm;
     // an open book floats as the closed one does
@@ -386,7 +417,7 @@ export function mount(cv, bus) {
     const p = pointer(cv, e), dx = p.x - down.x, dy = p.y - down.y, startOnBook = onBook(down);
     const swipe = Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 1.2;
     const from = down; down = null;
-    if (hit(from, DESK_TAB) && !swipe) return bus.back();
+    if (hit(from, deskTab()) && !swipe) return bus.back();
     if (swipe && !startOnBook) { if (dx < 0) return bus.back(); return; }
     if (S.phase === "closed") {
       if (swipe) return cycle(dx < 0 ? 1 : -1);

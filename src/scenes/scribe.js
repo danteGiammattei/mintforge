@@ -61,7 +61,7 @@ const markOf = why => (TRAITS[why] || LIFTS[why] || { mark: why }).mark;
 const BTN = { undo:[20,304,48,30], clear:[74,304,48,30], seal:[128,304,47,30] };
 const BOOK = [20, 342, 155, 72];             // the open tome, under the buttons
 const SHELF = [16, 18, 110, 18];              // the tome's name, top left: to the lectern
-const TAB = [0, 150, 15, 92];
+const TAB = [0, 150, 15, 92];                 // (its x is the screen's left edge: tabAt())
 const WANT = [16, 48, 130, 20];                // "TODAY HE DESIRES", on the desk: tap to open his page                 // the TOMES tab, in the margin left of the sheet
 
 const S = {
@@ -272,10 +272,12 @@ function drawBook() {
 }
 /* the TOMES tab in the left margin: the way to the lectern, which lies
  * that way. It breathes a little, so it is noticed. */
+// the tab sits on the screen's own left edge, however wide the screen
+const tabAt = () => [view.L, TAB[1], TAB[2], TAB[3]];
 function drawTab() {
   // a tome not yet looked at in the temple: it calls louder, and says so
   const fresh = bus.newTome?.(), a = fresh ? 0.6 + Math.abs(Math.sin(S.t * 0.09)) * 0.4 : 0.75 + Math.sin(S.t * 0.04) * 0.25;
-  const [x, y, w, h] = TAB;
+  const [x, y, w, h] = tabAt();
   plot(x, y, w, h, "#1d1710"); plot(x + w - 1, y, 1, h, "#4a3e2b"); plot(x, y, w, 1, "#4a3e2b"); plot(x, y + h - 1, w, 1, "#4a3e2b");
   ctx.globalAlpha = a; ctx.font = FONT; ctx.textAlign = "center"; ctx.fillStyle = INK.warmHi;
   ctx.fillText("<", x + w / 2, y + 12);
@@ -578,7 +580,7 @@ const onDown = e => {
   if (hit(p, BTN.undo))  return undo();
   if (hit(p, BTN.clear)) return clear();
   if (hit(p, BTN.seal))  return seal();
-  if (hit(p, SHELF) || hit(p, TAB) || (bus.room() > 0 && hit(p, BOOK))) { bus.feel("tap"); return bus.lectern(); }
+  if (hit(p, SHELF) || hit(p, tabAt()) || (bus.room() > 0 && hit(p, BOOK))) { bus.feel("tap"); return bus.lectern(); }
   if (bus.room() <= 0 && hit(p, DOOR_BTN)) return bus.toDoor();
   // off the sheet, a touch may be the start of a sideways swipe to the lectern
   if (!inSheet(p)) { S.swipe = { x: p.x, y: p.y }; return; }
