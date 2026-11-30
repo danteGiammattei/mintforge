@@ -13,7 +13,8 @@ const dayNum = iso => Date.parse(iso + "T00:00:00Z");
 
 /* ─── JOURNAL ─────────────────────────────────────────────────────────────
  * Every kind of coin you have ever cleaned or won: eleven metals by six
- * rarities, sixty-six kinds. A kind stays found after the coin is sold.
+ * rarities, sixty-six kinds. A kind stays found (lit) after the coin is
+ * sold; the number in it is how many of that kind are in the vault now.
  * Every five or six kinds the goblin has something for you (shared/
  * tuning.js GIFTS): the meter marks where, and the next one is named.
  * Kinds not yet found show nothing — not even that they exist is hinted
@@ -30,7 +31,10 @@ function prize(kinds) {
 
 export default function Journal() {
   const g = useGame(), j = g.journal;
-  const count = (m, r) => j.c[`${m}:${r}`] || 0;
+  const count = (m, r) => j.c[`${m}:${r}`] || 0;                       // ever found: what lights a kind
+  const held = {};                                                      // in the vault now: the number shown
+  for (const c of g.coins) { const k = `${c.metalIdx}:${c.rarity}`; held[k] = (held[k] || 0) + 1; }
+  const have = (m, r) => held[`${m}:${r}`] || 0;
   const found = METALS.reduce((n, _, m) => n + RARITIES.filter((_r, r) => count(m, r) > 0).length, 0);
   const total = METALS.length * RARITIES.length;
   const everything = Object.values(j.c).reduce((a, b) => a + b, 0);
@@ -122,12 +126,12 @@ export default function Journal() {
               <tr key={m.name}>
                 <th scope="row" style={{ fontWeight: 400, textAlign: "left", color: m.hl }}>{m.name}</th>
                 {RARITIES.map((r, ri) => {
-                  const n = count(mi, ri);
+                  const n = count(mi, ri), h = have(mi, ri);
                   return (
-                    <td key={ri} aria-label={n ? `${r.name}: ${n} found` : `${r.name}: not found`}
+                    <td key={ri} aria-label={n ? `${r.name}: found, ${h} in the vault` : `${r.name}: not found`}
                         style={{ height: 32, textAlign: "center", background: n ? "var(--stone-3)" : "var(--stone-0)",
                                  border: `2px solid ${n ? r.color : "var(--line)"}`, color: n ? r.color : "var(--mute)" }}>
-                      <span aria-hidden>{n ? (n > 99 ? "99+" : n) : ""}</span>
+                      <span aria-hidden style={h ? undefined : { opacity: 0.45 }}>{n ? (h > 99 ? "99+" : h) : ""}</span>
                     </td>
                   );
                 })}
