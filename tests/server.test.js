@@ -927,7 +927,7 @@ test("the first book: by the 8th chest a player with only the primer finds THE H
   assert.ok(!(await go("open", { chestId: "k_f3" })).result.tome, "and only the once");
 });
 
-test("a streak: from the third rare-or-better scroll in a row, favour x1.5; anything less breaks it", async () => {
+test("a streak: from the third scroll of one tier (rare or better) in a row, favour x1.5; another tier ends it", async () => {
   const { db, pid } = await world();
   const go = driver(db, pid, () => 0.5, Date.parse("2026-11-20T10:00:00Z"));
   db.raw.prepare(`UPDATE player_state SET favour = 0, chest_tier = 4, chest_cost = 100000 WHERE player_id = ?`).run(pid);
@@ -938,26 +938,28 @@ test("a streak: from the third rare-or-better scroll in a row, favour x1.5; anyt
   };
   give.n = 0;
   let r = await give(2); assert.equal(r.streak, 1); assert.equal(r.favour, 4);
-  r = await give(3); assert.equal(r.streak, 2); assert.equal(r.favour, 13);
-  r = await give(2); assert.equal(r.streak, 3); assert.equal(r.streakMul, 1.5); assert.equal(r.favour, 19, "4 x1.5");
-  r = await give(4); assert.equal(r.favour, 49, "20 x1.5");
+  r = await give(2); assert.equal(r.streak, 2); assert.equal(r.favour, 8);
+  r = await give(2); assert.equal(r.streak, 3); assert.equal(r.streakMul, 1.5); assert.equal(r.streakTier, 2); assert.equal(r.favour, 14, "4 x1.5");
+  r = await give(2); assert.equal(r.favour, 20, "and again");
   assert.equal((await loadState(db, pid)).offerStreak, 4);
-  r = await give(1); assert.equal(r.streak, 0); assert.equal(r.streakMul, 1); assert.equal(r.favour, 51, "broken: plain 2");
+  r = await give(3); assert.equal(r.streak, 1); assert.equal(r.streakTier, 3); assert.equal(r.streakMul, 1); assert.equal(r.favour, 29, "an epic starts its own run: plain 9");
+  r = await give(3); r = await give(3); assert.equal(r.streak, 3); assert.equal(r.streakMul, 1.5);
+  r = await give(1); assert.equal(r.streak, 0); assert.equal(r.streakMul, 1, "below rare: broken");
 });
 
-test("a handful keeps its fine scrolls together: commons go first and never break the streak", async () => {
+test("a handful keeps its fine scrolls together: plainest first, so each tier's run is unbroken", async () => {
   const { db, pid } = await world();
   const go = driver(db, pid, () => 0.5, Date.parse("2026-11-20T10:00:00Z"));
   db.raw.prepare(`UPDATE player_state SET favour = 0, chest_tier = 4, chest_cost = 100000 WHERE player_id = ?`).run(pid);
   const rar = [2, 0, 3, 0, 2, 4, 1, 2];
   const ids = rar.map((r, i) => { const id = "s_h" + i; db.raw.prepare(`INSERT INTO scrolls (id, player_id, rarity, seed, created_at) VALUES (?, ?, ?, 7, 1)`).run(id, pid, r); return id; });
   const r = (await go("offer", { scrollIds: ids })).result;
-  // in order: 0 0 1 (2) then 2 2 2 3 4 — the 3rd, 4th and 5th rare-or-better pay half again
-  assert.deepEqual([r.offered, r.streak, r.streakPeak, r.boosted, r.streakMul], [8, 5, 5, 3, 1.5]);
-  const plain = 1 + 1 + 2 + 4 + 4, boosted = Math.round(4 * 1.5) + Math.round(9 * 1.5) + Math.round(20 * 1.5);
+  // in order: 0 0 1 then 2 2 2 (the third rare pays half again), then an epic and a legendary, each a run of one
+  assert.deepEqual([r.offered, r.streak, r.streakPeak, r.streakPeakTier, r.boosted, r.streakMul], [8, 1, 3, 2, 1, 1.5]);
+  const plain = 1 + 1 + 2 + 4 + 4 + 9 + 20, boosted = Math.round(4 * 1.5);
   assert.equal(db.raw.prepare(`SELECT favour FROM player_state WHERE player_id = ?`).get(pid).favour, plain + boosted);
   const s = await loadState(db, pid);
-  assert.deepEqual([s.scrolls.length, s.offerStreak, s.stats.offered], [0, 5, 8]);
+  assert.deepEqual([s.scrolls.length, s.offerStreak, s.stats.offered], [0, 1, 8]);
 });
 
 test("a handful whose pot moved under it reads again, and never pays twice", async () => {
@@ -1407,4 +1409,18 @@ test("the Lantern Days: its own season, set, book, title, effect and banners, al
   const ahead = eventAhead(day("2027-01-20"));
   assert.equal(ahead.ev.id, "lunar27"); assert.equal(ahead.live, false); assert.equal(ahead.days, 16);
   assert.equal(eventAhead(day("2027-02-20")).days, 1, "its last day");
+});
+
+test("the record: opening a chest is counted, and the profile's record reads the counts", async () => {
+  const { profileRecord } = await import("../shared/economy.js");
+  const { db, pid } = await world();
+  const go = driver(db, pid, () => 0.5, Date.parse("2026-11-20T10:00:00Z"));
+  db.raw.prepare(`INSERT INTO chests (id, player_id, tier, created_at) VALUES ('k_rec1', ?, 1, 1), ('k_rec2', ?, 1, 1)`).run(pid, pid);
+  await go("open", { chestId: "k_rec1" }); await go("open", { chestId: "k_rec2" });
+  const s = await loadState(db, pid);
+  assert.equal(s.stats.opened, 2);
+  const rec = Object.fromEntries(profileRecord({ ...s.stats, duels: 3, duelsWon: 2 }));
+  assert.equal(rec["CHESTS OPENED"], 2);
+  assert.equal(rec["DUELS WON"], "2 / 3");
+  assert.equal(profileRecord()[0][1], 0, "nothing counted yet reads 0");
 });

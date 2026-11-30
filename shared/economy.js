@@ -73,10 +73,29 @@ export function setsDone(journal, held = []) {
   return out;
 }
 
-/* The streak after a scroll of `rarity`, and what it multiplies by. */
-export function streakAfter(streak, rarity) {
-  const n = rarity >= STREAK.from ? (streak || 0) + 1 : 0;
-  return { streak: n, mul: n >= STREAK.at ? STREAK.mul : 1 };
+/* A player's record, for their profile: all-time counts from their stats
+ * (server/game.js bumps them; migration 030 filled in the duels, and an
+ * estimate of chests opened, for what came before they were kept). */
+export function profileRecord(stats = {}) {
+  const n = k => Math.max(0, Number(stats[k]) || 0);
+  return [
+    ["SCROLLS DRAWN", n("sealed")],
+    ["SCROLLS GIVEN", n("offered")],
+    ["CHESTS EARNED", n("chests")],
+    ["CHESTS OPENED", n("opened")],
+    ["COINS BRUSHED", n("brushed")],
+    ["COINS FUSED",   n("fused")],
+    ["WHEEL SPINS",   n("gambles")],
+    ["DUELS WON",     `${n("duelsWon")} / ${n("duels")}`],
+  ];
+}
+
+/* The streak after a scroll of `rarity`, given the run so far (`streak`
+ * scrolls of `tier`), and what it multiplies by. A run is of one tier. */
+export function streakAfter(streak, rarity, tier) {
+  if (rarity < STREAK.from) return { streak: 0, tier: null, mul: 1 };
+  const n = rarity === tier ? (streak || 0) + 1 : 1;
+  return { streak: n, tier: rarity, mul: n >= STREAK.at ? STREAK.mul : 1 };
 }
 
 /* His posture, 0..leanSteps. Deliberately coarse: the client is told this

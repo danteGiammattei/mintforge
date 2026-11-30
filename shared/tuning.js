@@ -82,9 +82,10 @@ export const SIGIL = {
 /* ─── the door ────────────────────────────────────────────────────────
  * Favour is what a scroll is worth to him. It is never shown. */
 export const FAVOUR_PER_RARITY = [1, 2, 4, 9, 20, 50];
-/* A streak: scrolls of at least `from` (rare) handed over one after
- * another. From the `at`th in a row each pays `mul` times its favour;
- * anything less breaks it. Shown to the player, unlike the favour. */
+/* A streak: scrolls of one tier, at least `from` (rare), handed over one
+ * after another. From the `at`th in a row each pays `mul` times its
+ * favour. A scroll of any other tier ends it (a finer one starts its own
+ * run). Shown to the player, unlike the favour. */
 export const STREAK = { from: 2, at: 3, mul: 1.5 };
 
 /* The chest rule

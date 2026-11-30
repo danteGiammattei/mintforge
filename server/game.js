@@ -157,7 +157,8 @@ async function offer(db, pid, body, { now, rand, tz }) {
   for (let attempt = 0; ; attempt++) {
     const [ps, found] = await Promise.all([
       db.prepare(
-        `SELECT favour, chest_tier, chest_cost, pot_best, chests_given, json_extract(stats, '$.offerStreak') AS streak
+        `SELECT favour, chest_tier, chest_cost, pot_best, chests_given, json_extract(stats, '$.offerStreak') AS streak,
+                json_extract(stats, '$.offerTier') AS streak_tier
            FROM player_state WHERE player_id = ?1`).bind(pid).first(),
       db.prepare(
         `SELECT id, rarity, hint FROM scrolls WHERE player_id = ?1 AND id IN (SELECT value FROM json_each(?2))`
@@ -168,12 +169,14 @@ async function offer(db, pid, body, { now, rand, tz }) {
 
     const ev = eventOn(localDay(now, tz));
     let pot = { favour: ps.favour, tier: ps.chest_tier, cost: ps.chest_cost, best: ps.pot_best, chests: ps.chests_given };
-    let streak = ps.streak || 0, peak = 0, boosted = 0, xp = 0;
+    let streak = ps.streak || 0, sTier = ps.streak_tier ?? null, peak = 0, peakTier = null, boosted = 0, xp = 0;
     const chests = [], hints = [];
     for (const sc of rows) {
       const grade = Math.max(pot.best || 0, sc.rarity);              // the best scroll in the pot that pays
-      const run = streakAfter(streak, sc.rarity);                    // fine scrolls one after another pay more
-      streak = run.streak; peak = Math.max(peak, streak); if (run.mul > 1) boosted++;
+      const run = streakAfter(streak, sc.rarity, sTier);             // fine scrolls of one tier, one after another, pay more
+      streak = run.streak; sTier = run.tier;
+      if (streak >= peak) { peak = streak; peakTier = sTier; }
+      if (run.mul > 1) boosted++;
       const step = offerScroll(pot, sc.rarity, rand, run.mul);
       pot = step.pot;
       xp += xpForOffer(sc.rarity);
@@ -191,13 +194,13 @@ async function offer(db, pid, body, { now, rand, tz }) {
     const res = await db.batch([
       db.prepare(
         `UPDATE player_state SET favour = ?2, chest_tier = ?3, chest_cost = ?4, pot_best = ?5, chests_given = ?6, xp = xp + ?7,
-            stats = json_set(COALESCE(stats, '{}'), '$.offerStreak', ?8, '$.offer', ?9,
+            stats = json_set(COALESCE(stats, '{}'), '$.offerStreak', ?8, '$.offerTier', ?16, '$.offer', ?9,
                              '$.offered', COALESCE(json_extract(stats, '$.offered'), 0) + ?10,
                              '$.chests', COALESCE(json_extract(stats, '$.chests'), 0) + ?11)
           WHERE player_id = ?1 AND favour = ?12 AND chest_cost = ?13 AND chests_given = ?14
             AND (SELECT COUNT(*) FROM scrolls WHERE player_id = ?1 AND id IN (SELECT value FROM json_each(?15))) = ?10`
       ).bind(pid, pot.favour, pot.tier, pot.cost, pot.best, pot.chests, xp, streak, tok, rows.length, chests.length,
-             ps.favour, ps.chest_cost, ps.chests_given, ids),
+             ps.favour, ps.chest_cost, ps.chests_given, ids, sTier),
       db.prepare(`DELETE FROM scrolls WHERE player_id = ?1 AND id IN (SELECT value FROM json_each(?2)) AND ${guard}`).bind(pid, ids),
       ...chests.map(c => db.prepare(
         `INSERT INTO chests (id, player_id, tier, created_at, season, grade) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${guard}`
@@ -213,7 +216,7 @@ async function offer(db, pid, body, { now, rand, tz }) {
       offered: rows.length, rarity: rows[rows.length - 1].rarity,
       hint: hints[0] || null, hints, lean: leanOf(pot),
       chest: given[0] || null, chests: given, xp,
-      streak, streakMul: boosted ? STREAK.mul : 1, streakPeak: peak, boosted,
+      streak, streakTier: sTier, streakMul: boosted ? STREAK.mul : 1, streakPeak: peak, streakPeakTier: peakTier, boosted,
     };
   }
 }
@@ -363,7 +366,7 @@ async function open(db, pid, body, { now, rand }) {
           `INSERT INTO coins (id, player_id, seed, metal_idx, shiny, locked, rarity, acquired_at, dusty, material, sign, season, relic)
            VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7, 1, ?8, ?9, ?10, ?11)`
         ).bind(id, pid, c.seed, c.metalIdx, c.shiny ? 1 : 0, c.rarity, now, c.material || null, c.sign ?? null, c.season || null, c.relic || null),
-        db.prepare(`UPDATE player_state SET xp = xp + ?2 WHERE player_id = ?1`).bind(pid, XP.open),
+        db.prepare(`UPDATE player_state SET xp = xp + ?2, stats = ${bump("opened")} WHERE player_id = ?1`).bind(pid, XP.open),
         ...(tome ? [db.prepare(
           `UPDATE player_state SET tomes = json_insert(tomes, '$[#]', ?2)
             WHERE player_id = ?1 AND NOT EXISTS (SELECT 1 FROM json_each(tomes) WHERE value = ?2)`).bind(pid, tome)] : []),
