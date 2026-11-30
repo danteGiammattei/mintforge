@@ -1406,3 +1406,10 @@ test("what he desires today holds all day, even when a new tome comes", async ()
   }
   assert.ok((await loadState(db, pid, now + 86400e3)).craving, "and the next day there is a new one");
 });
+
+test("every season's look is one the screens dress for", async () => {
+  const fs = await import("node:fs");
+  const used = ["src/components/PublicProfile.jsx", "src/scenes/scribe.js", "src/scenes/door.js", "src/lib/envelopeArt.js"]
+    .map(f => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8")).join("\n");
+  for (const [id, s] of Object.entries(SEASONS)) assert.match(used, new RegExp(`"${s.look}"`), `${id}'s look "${s.look}" is dressed for somewhere`);
+});

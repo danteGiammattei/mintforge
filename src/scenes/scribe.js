@@ -103,7 +103,7 @@ function drawRoom(flick) {
     plot(160, 55, 3, 2, "#2e5a24"); plot(162, 56, 2, 1, "#3e7a30");
   }
   // on the Long Night, a sprig of pine and holly laid along it
-  if (look() === "winter") {
+  if (look() === "frost") {
     const X = 150, Y = 64;
     for (let i = 0; i < 34; i++) plot(X + i, Y + (i >> 3), 1, 1, "#3a2a18");            // the twig
     for (let i = 2; i < 32; i += 3) {
@@ -123,7 +123,7 @@ function drawRoom(flick) {
  * steaming in the candlelight */
 function drawCocoa() {
   if (look() === "lunar") return drawTea();
-  if (look() !== "winter") return;
+  if (look() !== "frost") return;
   const X = 178, Y = 150;
   plot(X, Y, 11, 12, "#7a2418"); plot(X, Y, 2, 12, "#a8402e"); plot(X + 9, Y, 2, 12, "#4e140e");      // the mug, lit from the left
   plot(X + 11, Y + 3, 3, 1, "#5e1810"); plot(X + 13, Y + 3, 1, 5, "#5e1810"); plot(X + 11, Y + 7, 3, 1, "#5e1810");   // its handle
