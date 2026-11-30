@@ -36,6 +36,21 @@ const PAINT = { w: 816, h: 1456, plinth: 976, cx: 408 };
 const ART = { hall: null, covers: {}, asked: new Set() };
 const loadImg = (src, done) => { if (typeof Image === "undefined") return; const im = new Image(); im.onload = () => done(im); im.src = src; };
 loadImg("/scenes/lectern.webp", im => { ART.hall = im; });
+/* the open book, painted (public/tomes/spread-*.png, 186 × 110, its spine
+ * on column 93): its parchment, and its leather, grey, tinted per tome */
+const SPREAD_ART = { w: 186, h: 110, spine: 93, page: 99, pages: null, cover: null, tinted: {} };
+loadImg("/tomes/spread-pages.png", im => { SPREAD_ART.pages = im; });
+loadImg("/tomes/spread-cover.png", im => { SPREAD_ART.cover = im; });
+function spreadCover(t) {
+  const A = SPREAD_ART; if (!A.cover) return null;
+  if (!A.tinted[t.id]) {
+    const c = document.createElement("canvas"); c.width = A.w; c.height = A.h;
+    const g = c.getContext("2d"); g.drawImage(A.cover, 0, 0);
+    g.globalCompositeOperation = "source-atop"; g.globalAlpha = 0.6; g.fillStyle = t.look.leather; g.fillRect(0, 0, A.w, A.h);
+    A.tinted[t.id] = c;
+  }
+  return A.tinted[t.id];
+}
 const PAINTED = new Set(["primer", "hedge", "stars", "ember", "grimoire", "almanac", "lantern_book"]);
 function paintedCover(t, own) {
   if (!PAINTED.has(t.id)) return null;
@@ -287,6 +302,11 @@ export function mount(cv, bus) {
   function drawSpread(i, show = { left: true, right: true }) {
     const t = tome(), page = t.pages[i], y = BOOK_Y - SPREAD.h, half = SPINE - SPREAD.x;
     ctx.drawImage(halo(SPREAD.w + 4, SPREAD.h + 4, t.look.trim, 12), SPREAD.x - 14, y - 14);
+    const A = SPREAD_ART, cov = A.pages && spreadCover(t);
+    if (cov) {                                                     // the painted book
+      const bx = SPINE - A.spine, by = y - 1;
+      ctx.drawImage(cov, bx, by); ctx.drawImage(A.pages, bx, by);
+    } else {
     plot(SPREAD.x - 2, y - 2, SPREAD.w + 4, SPREAD.h + 4, "#0a0806");
     plot(SPREAD.x - 1, y - 1, SPREAD.w + 2, SPREAD.h + 2, t.look.leather);
     for (const [px, pw] of [[SPREAD.x + 2, half - 3], [SPINE + 2, half - 3]]) {
@@ -296,6 +316,7 @@ export function mount(cv, bus) {
       for (let k = 1; k < 3; k++) plot(px + (px < SPINE ? -k : pw + k - 1), y + 2 + k, 1, SPREAD.h - 4 - 2 * k, PARCH[1]);   // page edges
     }
     plot(SPINE - 1, y, 3, SPREAD.h, "#3a2c1c");
+    }
     if (show.left) {
       ctx.font = FONT; ctx.textAlign = "left"; ctx.fillStyle = PAGE_INK;
       const nameRows = wrap(page.name, 14).slice(0, 2);
@@ -320,6 +341,13 @@ export function mount(cv, bus) {
     const y = BOOK_Y - SPREAD.h, half = SPINE - SPREAD.x - 3, lift = Math.sin(v * Math.PI) * 10;
     const edge = SPINE + Math.cos(v * Math.PI) * half, x0 = Math.min(SPINE, edge), w = Math.abs(edge - SPINE);
     if (w < 1) { plot(SPINE - 1, y - lift, 3, SPREAD.h, PARCH[3]); return; }
+    const A = SPREAD_ART;
+    if (A.pages) {                                                 // the painted leaf: a page's own half, narrowing as it turns
+      const left = edge < SPINE, sx = left ? 6 : A.spine + 1, sw = A.spine - 7;
+      ctx.drawImage(A.pages, sx, 0, sw, A.page, Math.round(x0), Math.round(y - 1 - lift), Math.max(1, Math.round(w)), A.page);
+      ctx.globalAlpha = 0.35; plot(left ? x0 : x0 + w - 1, y - lift, 1, A.page - 2, PARCH[0]); ctx.globalAlpha = 1;
+      return;
+    }
     plot(x0, y + 2 - lift, w, SPREAD.h - 4, v < 0.5 ? PARCH[3] : PARCH[2]);
     plot(edge < SPINE ? x0 : x0 + w - 1, y + 2 - lift, 1, SPREAD.h - 4, PARCH[0]);
     for (let k = 0; k < 6; k++) {
@@ -430,10 +458,13 @@ export function mount(cv, bus) {
   // one side of the spread's content, for a page mid-turn
   function drawSpreadHalf(i, side) {
     const t = tome(), page = t.pages[i], y = BOOK_Y - SPREAD.h, half = SPINE - SPREAD.x;
+    const A = SPREAD_ART, paint = (sx, sw) => ctx.drawImage(A.pages, sx, 0, sw, A.page, SPINE - A.spine + sx, y - 1, sw, A.page);
     if (side === "right") {
+      if (A.pages) paint(A.spine, A.w - A.spine - 6); else
       plot(SPINE + 2, y + 2, half - 3, SPREAD.h - 4, PARCH[2]);
       const sz = 66; ctx.drawImage(pageSigil(page, sz, PAGE_INK, true), Math.round(SPINE + (half - sz) / 2), Math.round(y + (SPREAD.h - sz) / 2));
     } else {
+      if (A.pages) paint(6, A.spine - 6); else
       plot(SPREAD.x + 2, y + 2, half - 3, SPREAD.h - 4, PARCH[2]);
       ctx.font = FONT; ctx.textAlign = "left"; ctx.fillStyle = PAGE_INK;
       wrap(page.name, 14).slice(0, 2).forEach((l, k) => ctx.fillText(l, SPREAD.x + 8, y + 18 + k * 10));
