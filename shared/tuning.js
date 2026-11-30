@@ -74,7 +74,13 @@ export const SIGIL = {
   // `fair` or better it is at least uncommon, at `close` at least rare, at
   // `true` at least epic; below `poor` it is nothing, like a hurried scrap.
   // The page's tier caps it all. A sure thing, so drawing well always pays.
-  copy: { perfect: 0.02, none: 0.09, poor: 0.3, fair: 0.55, close: 0.72, true: 0.86, floors: [1, 2, 3] },
+  copy: { perfect: 0.02, none: 0.09, poor: 0.3, fair: 0.55, close: 0.72, true: 0.86, floors: [1, 2, 3],
+    // a finger's copy leans: the best match within these turns is the one judged
+    tilt: [-4, 0, 4],
+    // a harder page is judged a little less strictly: `none` moves out by
+    // perStroke for each stroke past two and perLength for each unit of ink
+    // past three (the page drawn in a unit square), at most by `max`
+    hard: { perStroke: 0.03, perLength: 0.04, max: 0.15 } },
   familiar: 0.86,        // signature similarity that counts as a repeat
   familiarPenalty: 2,    // tiers lost for a repeat
 };

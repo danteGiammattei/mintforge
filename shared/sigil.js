@@ -363,13 +363,31 @@ function cloudOf(strokes) {
   return out.map(p => ({ x: (p.x - cx) / k, y: (p.y - cy) / k }));
 }
 const near = (a, b) => a.reduce((s, p) => s + Math.min(...b.map(q => Math.hypot(p.x - q.x, p.y - q.y))), 0) / a.length;
+const turned = (pts, deg) => {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return pts.map(p => ({ x: p.x * c - p.y * s, y: p.x * s + p.y * c }));
+};
+/* the distance from a copy to its page: the closest it comes within a
+ * small lean either way (SIGIL.copy.tilt), since a finger's copy leans */
 export function copyDistance(strokes, page) {
   const a = cloudOf(strokes), b = cloudOf(page.strokes);
   if (!a || !b || a.length < 2) return Infinity;
-  return (near(a, b) + near(b, a)) / 2;
+  let best = Infinity;
+  for (const deg of SIGIL.copy.tilt || [0]) {
+    const t = deg ? turned(a, deg) : a;
+    best = Math.min(best, (near(t, b) + near(b, t)) / 2);
+  }
+  return best;
+}
+/* how much harder than plain a page is, 0 … SIGIL.copy.hard.max */
+export function hardness(page) {
+  const H = SIGIL.copy.hard; if (!H) return 0;
+  let len = 0;
+  for (const s of page.strokes) for (let i = 1; i < s.length; i++) len += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]);
+  return Math.max(0, Math.min(H.max, H.perStroke * (page.strokes.length - 2) + H.perLength * (len - 3)));
 }
 export function likeness(strokes, page) {
   const { perfect, none } = SIGIL.copy;
-  const d = copyDistance(strokes, page);
-  return Math.max(0, Math.min(1, 1 - (d - perfect) / (none - perfect)));
+  const d = copyDistance(strokes, page), far = perfect + (none - perfect) * (1 + hardness(page));
+  return Math.max(0, Math.min(1, 1 - (d - perfect) / (far - perfect)));
 }
