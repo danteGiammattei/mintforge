@@ -14,6 +14,7 @@
  *  coins became pixel art; what a coin IS, from its seed, may not.
  * ════════════════════════════════════════════════════════════════════════ */
 
+import { LANTERN_SPRITE } from "./lanternSprite.js";
 import {
   METALS, METAL, MATERIALS, CONSTELLATIONS, MAX_TIER, SHAPES, CONS, VOWS, ERAS, EPOCH, HOUSES, CONDS,
   RARITIES,   TITLES, TITLE_LEVELS,
@@ -735,41 +736,31 @@ const LANTERN_ART = {
   ingot: { rows: ["#.........#", "##.......##", ".##.###.##.", ".#########.", "..#######..", "...#####...", "....###...."], gold: true },
   peach: { rows: ["...gg......", "....gg.....", "...####....", "..#######..", ".#########.", ".####o####.", ".#########.", "..#######..", "...#####...", "....###...."], gold: false },
 };
+/* A lantern relic: Dante's painted lantern (lib/lanternSprite.js), its
+ * god's emblem in gold on the paper above the band, outlined so it reads
+ * at tile size. Seen from behind it is the bare lantern, mirrored. */
 function paintLantern(coin, back) {
-  const rel = relicOf(coin.relic), art = LANTERN_ART[rel.emblem];
+  const rel = relicOf(coin.relic), art = LANTERN_ART[rel.emblem], L = LANTERN_SPRITE;
   const off = document.createElement("canvas"); off.width = SZ; off.height = SZ;
   const g = off.getContext("2d"), img = g.createImageData(SZ, SZ), d = img.data;
   const set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (back) x = SZ - 1 - x; if (x < 0 || y < 0 || x >= SZ || y >= SZ) return; const i = (y * SZ + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; };
-  const cx = 31.5, cy = 32, rx = 22, ry = 19;
-  // the cord it hangs by, and the top cap
-  for (let y = 0; y < 8; y++) set(32, y, [90, 60, 24]);
-  for (let y = 8; y < 13; y++) for (let x = 22; x < 42; x++) set(x, y, y === 8 || x === 22 || x === 41 ? [110, 72, 20] : x < 28 ? GILT_HI : x < 36 ? GILT : [200, 150, 60]);
-  // the paper body: ribbed, glowing warmest at its heart
-  for (let y = 12; y < 52; y++) for (let x = 0; x < SZ; x++) {
-    const nx = (x - cx) / rx, ny = (y - cy) / ry, r = nx * nx + ny * ny;
-    if (r > 1) continue;
-    if (r > 0.86) { set(x, y, [92, 14, 12]); continue; }
-    const heat = 1 - Math.min(1, Math.hypot(nx * 0.9, ny) * 1.05);
-    let c = [Math.round(150 + 105 * heat), Math.round(30 + 90 * heat * heat), Math.round(22 + 40 * heat * heat)];
-    const rib = Math.abs(Math.sin(Math.asin(Math.max(-1, Math.min(1, nx))) * 3.5));   // the ribs, closer toward the sides
-    if (rib < 0.12) c = c.map(v => Math.round(v * 0.62));
-    if (nx < -0.45 && ny < -0.2 && r < 0.7) c = c.map(v => Math.min(255, v + 18));   // light on the upper left
-    set(x, y, c);
-  }
-  // the bottom cap and the tassel
-  for (let y = 51; y < 55; y++) for (let x = 24; x < 40; x++) set(x, y, y === 54 || x === 24 || x === 39 ? [110, 72, 20] : x < 30 ? GILT_HI : GILT);
-  for (let y = 55; y < 58; y++) set(32, y, [160, 30, 24]);
-  for (let y = 58; y < 64; y++) for (let x = 29; x < 36; x++) if ((x + y) % 2 || y < 60) set(x, y, y > 61 ? [120, 20, 18] : [190, 40, 30]);
-  // the god's emblem on the face, in gold (or a peach, in its own colours)
+  const KEY = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  const ox = Math.round((SZ - L.w) / 2), oy = Math.round((SZ - L.h) / 2);
+  L.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== ".") set(ox + x, oy + y, L.pal[KEY.indexOf(ch)]); }));
   if (!back) {
-    const rows = art.rows, k = 2, w = rows[0].length * k, h = rows.length * k;
-    const ex = Math.round(32 - w / 2), ey = Math.round(cy - h / 2) + 1;
-    rows.forEach((row, ry2) => [...row].forEach((ch, rx2) => {
+    const rows = art.rows, w = rows[0].length, h = rows.length;
+    const ex = Math.round(SZ / 2 - w / 2), ey = oy + 7;
+    const on = (x, y) => rows[y]?.[x] && rows[y][x] !== ".";
+    for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {     // a dark edge round it first
+      if (on(x, y)) continue;
+      if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) set(ex + x, ey + y, [96, 14, 10]);
+    }
+    rows.forEach((row, ry) => [...row].forEach((ch, rx) => {
       if (ch === ".") return;
-      const u = rx2 / row.length + ry2 / rows.length;
+      const u = rx / row.length + ry / rows.length;
       const c = ch === "g" ? [70, 140, 60] : ch === "o" ? [255, 200, 170]
         : art.gold ? (u < 0.7 ? GILT_HI : u < 1.2 ? GILT : [200, 140, 50]) : (u < 0.7 ? [255, 190, 170] : u < 1.2 ? [236, 140, 120] : [196, 90, 80]);
-      for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) set(ex + rx2 * k + a, ey + ry2 * k + b, c);
+      set(ex + rx, ey + ry, c);
     }));
   }
   g.putImageData(img, 0, 0);
@@ -784,7 +775,7 @@ export function drawCoin(canvas, coin, px, opts = {}) {
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, px, px);
   const w = Math.round(opts.turn ?? SZ);
-  if (w >= SZ) { ctx.drawImage(off, 0, 0, px, px); return; }
+  if (w >= SZ) { blit(ctx, off, px); return; }
 
   // turning: columns gathered toward the middle (whole pixels, nearest),
   // the coin's edge showing on the side turned away; edge-on, just a band
@@ -813,7 +804,23 @@ export function drawCoin(canvas, coin, px, opts = {}) {
     }
     t2.putImageData(id, 0, 0);
   }
-  ctx.drawImage(tmp, 0, 0, px, px);
+  blit(ctx, tmp, px);
+}
+
+/* A coin's 64 pixels onto `px`: at a whole multiple, every pixel the same
+ * square. At any other size, blown up to the next whole multiple and then
+ * brought down smoothly, so no column of pixels is dropped or doubled. */
+let blitTmp = null;
+function blit(ctx, src, px) {
+  if (px % SZ === 0) { ctx.imageSmoothingEnabled = false; ctx.drawImage(src, 0, 0, px, px); return; }
+  const k = Math.max(1, Math.ceil(px / SZ)), big = SZ * k;
+  if (!blitTmp) blitTmp = document.createElement("canvas");
+  if (blitTmp.width !== big) { blitTmp.width = big; blitTmp.height = big; }
+  const b = blitTmp.getContext("2d");
+  b.imageSmoothingEnabled = false; b.clearRect(0, 0, big, big); b.drawImage(src, 0, 0, big, big);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(blitTmp, 0, 0, px, px);
+  ctx.imageSmoothingEnabled = false;
 }
 
 /* ─── XP / LEVEL CURVE ────────────────────────────────────────────────── */

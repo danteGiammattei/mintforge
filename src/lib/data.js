@@ -200,7 +200,6 @@ export const PREMIUM_TITLES = [
   { id:"thousand_lifetimes", label:"Luck of a Thousand Lifetimes", minLvl:1, effect:"ooze", secret: true },
   // events (shared/events.js): only ever from the event's chests
   { id:"long_night",     label:"Santa's Little Helper",   minLvl:1, effect:"frost" },
-  // label not final: Dante is choosing between this and "Keeper of Lanterns" (effect "lantern")
   { id:"lunar27",        label:"Fortune's Favourite",     minLvl:1, effect:"lunar" },
 ];
 export const PREMIUM_TITLE_BY_ID  = Object.fromEntries(PREMIUM_TITLES.map(t => [t.id, t]));

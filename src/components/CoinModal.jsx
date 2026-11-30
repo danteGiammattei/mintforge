@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { SEASONS } from "../../shared/events.js";
+import { SEASONS, relicOf } from "../../shared/events.js";
 import { drawCoin, coinRarity, coinValue, shapeOf, SPACE_LOOP, LAVA_LOOP } from "../lib/coin.js";
 import { onAuraFrame, auraStill } from "../lib/aura.js";
 import Aura from "./Aura.jsx";
@@ -77,7 +77,7 @@ export default function CoinModal({ coin, onClose, onToggleLock, onSell, onToggl
 
   const rows = [
     ["RARITY", r.name, r.color], ["METAL", m.name, m.hl],
-    ["SHAPE", coin.relic ? "Snow globe" : SHAPE_NAMES[shapeOf(coin)] || shapeOf(coin)], ["CONDITION", coin.cond],
+    ["SHAPE", coin.relic ? (relicOf(coin.relic)?.of.vessel === "lantern" ? "Paper lantern" : "Snow globe") : SHAPE_NAMES[shapeOf(coin)] || shapeOf(coin)], ["CONDITION", coin.cond],
     ["WEIGHT", `${coin.wt}G`], ["VALUE", coinValue(coin).toLocaleString(), "var(--candle)"],
   ];
 
