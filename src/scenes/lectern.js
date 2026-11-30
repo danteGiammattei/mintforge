@@ -27,6 +27,30 @@ import { RARITY } from "../../shared/sigil.js";
 
 export const SURROUND = [7, 8, 12];
 
+/* Dante's painted art, where there is some: the temple (public/scenes/
+ * lectern.webp, its plinth's top at PAINT.plinth of its PAINT.h rows) and
+ * a tome's cover (public/tomes/<id>.png, at the closed book's size). Until
+ * they load, and for a tome with no painted cover, the drawn ones stand. */
+const PAINT = { w: 816, h: 1456, plinth: 976, cx: 408 };
+const ART = { hall: null, covers: {}, asked: new Set() };
+const loadImg = (src, done) => { if (typeof Image === "undefined") return; const im = new Image(); im.onload = () => done(im); im.src = src; };
+loadImg("/scenes/lectern.webp", im => { ART.hall = im; });
+const PAINTED = new Set(["primer", "hedge"]);
+function paintedCover(t, own) {
+  if (!PAINTED.has(t.id)) return null;
+  if (!ART.asked.has(t.id)) {
+    ART.asked.add(t.id);
+    loadImg(`/tomes/${t.id}.png`, im => {
+      const dim = document.createElement("canvas"); dim.width = im.width; dim.height = im.height;   // a locked one, in shadow
+      const c = dim.getContext("2d"); c.drawImage(im, 0, 0);
+      c.globalCompositeOperation = "source-atop"; c.fillStyle = "rgba(10,12,18,0.62)"; c.fillRect(0, 0, im.width, im.height);
+      ART.covers[t.id] = { lit: im, dim };
+    });
+  }
+  const a = ART.covers[t.id];
+  return a ? (own ? a.lit : a.dim) : null;
+}
+
 // night stone, darkest to lit; moss; the sky; the plinth's old marble
 const ST = ["#07080c", "#0e1117", "#161b23", "#1f2630", "#2b3440", "#3c4654", "#55606e"];
 const MOSS = ["#14261a", "#1f3a24", "#2f5634", "#4a7a44"];
@@ -166,10 +190,18 @@ export function mount(cv, bus) {
   // the screen's shape changes)
   let wide = null, wideKey = "";
   function wideHall() {
-    const key = `${view.L},${view.T},${view.FW},${view.FH}`;
+    const key = `${view.L},${view.T},${view.FW},${view.FH},${!!ART.hall}`;
     if (wide && key === wideKey) return wide;
     wideKey = key; wide = document.createElement("canvas"); wide.width = view.FW; wide.height = view.FH;
     const c = wide.getContext("2d"), ox = -view.L, oy = -view.T;
+    if (ART.hall) {
+      // the painting, big enough to cover the screen, its plinth's top on PLINTH_Y and centred
+      const top = PLINTH_Y - view.T, below = view.FH - top;
+      const s = Math.max(view.FW / PAINT.w, view.FH / PAINT.h, below / (PAINT.h - PAINT.plinth), top / PAINT.plinth);
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+      c.drawImage(ART.hall, Math.round(ox + W / 2 - PAINT.cx * s), Math.round(top - PAINT.plinth * s), Math.round(PAINT.w * s), Math.round(PAINT.h * s));
+      return wide;
+    }
     // the row of the hall, mirrored out to either side, then that whole band mirrored up and down
     const band = document.createElement("canvas"); band.width = view.FW; band.height = H;
     const b = band.getContext("2d"), E = 40;
@@ -211,7 +243,7 @@ export function mount(cv, bus) {
 
   /* ─── the book ────────────────────────────────────────────────────── */
   function drawClosed() {
-    const t = tome(), own = has(), cover = tomeCover(t, own);
+    const t = tome(), own = has(), cover = paintedCover(t, own) || tomeCover(t, own);
     const x = Math.round(W / 2 - CLOSED.w / 2), y = own ? BOOK_Y - CLOSED.h + bob() : PLINTH_Y - CLOSED.h - 4;
     if (own) ctx.drawImage(halo(CLOSED.w, CLOSED.h, t.look.trim, 12), x - 12, y - 12);
     ctx.drawImage(cover, x, y, CLOSED.w, CLOSED.h);
@@ -284,12 +316,14 @@ export function mount(cv, bus) {
     const col = tome().look.trim;
     // a pool of its light on the plinth's top face, brightest under it
     const pulse = view.calm ? 0 : 0.06 * Math.sin(S.t * 0.045);
-    for (let y = PLINTH_Y - 10; y < PLINTH_Y; y++) {
-      const f = (y - VY) / (PLINTH_Y - VY), half = 40 * f;
+    const wide0 = 40;
+    // (the painted temple has its own light on its plinth: only the motes then)
+    if (!ART.hall) for (let y = PLINTH_Y - 10; y < PLINTH_Y; y++) {
+      const f = (y - VY) / (PLINTH_Y - VY), half = wide0 * f;
       ctx.globalAlpha = 0.16 + pulse; plot(W / 2 - half, y, half * 2, 1, col);
       ctx.globalAlpha = 0.14 + pulse; plot(W / 2 - half * 0.5, y, half, 1, col);
     }
-    ctx.globalAlpha = 0.12; plot(62, PLINTH_Y, 71, 1, col);
+    if (!ART.hall) { ctx.globalAlpha = 0.12; plot(62, PLINTH_Y, 71, 1, col); }
     ctx.globalAlpha = 1;
     if (view.calm) return;
     for (let i = 0; i < 12; i++) {
@@ -321,7 +355,7 @@ export function mount(cv, bus) {
       const T = quick ? 1 : OPEN_T;
       if (S.pt < 12 && !quick) {
         // the cover swings back off the spine
-        const u = ease(S.pt / 12), cover = tomeCover(tome(), true), y = BOOK_Y - CLOSED.h - (SPREAD.h - CLOSED.h) * u;
+        const u = ease(S.pt / 12), cover = paintedCover(tome(), true) || tomeCover(tome(), true), y = BOOK_Y - CLOSED.h - (SPREAD.h - CLOSED.h) * u;
         drawSpread(S.page, { left: false, right: false });
         const cw = Math.max(1, Math.round(CLOSED.w * (1 - u)));
         ctx.drawImage(cover, SPINE + 1, y, cw, CLOSED.h + (SPREAD.h - CLOSED.h) * u);
@@ -346,7 +380,7 @@ export function mount(cv, bus) {
       S.pt++;
       const u = ease(Math.min(1, S.pt / (quick ? 1 : CLOSE_T)));
       drawSpread(S.page, { left: false, right: false });
-      const cover = tomeCover(tome(), true), cw = Math.max(1, Math.round(CLOSED.w * u));
+      const cover = paintedCover(tome(), true) || tomeCover(tome(), true), cw = Math.max(1, Math.round(CLOSED.w * u));
       ctx.drawImage(cover, SPINE + 1, BOOK_Y - SPREAD.h + (SPREAD.h - CLOSED.h) * u, cw, SPREAD.h - (SPREAD.h - CLOSED.h) * u);
       if (u >= 1) S.phase = "closed";
     }
