@@ -47,7 +47,7 @@ export function StudioCard() {
  * light in it sits (in % of the image) to flicker; leave `lights` empty
  * for a screen that should hold still. */
 // `season`: shown only while that event runs (shared/events.js), and then
-// on half of all launches; the rest rotate the year round. Art: docs/ART_STYLE.md.
+// on every launch; the rest rotate the year round. Art: docs/ART_STYLE.md.
 const W = 1080, H = 1927;
 const ARTS = [
   // the candle on the desk is out of the rotation until it is redone in this style
@@ -61,7 +61,8 @@ const ARTS = [
 function pickArt() {
   const ev = eventOn(localDay(Date.now(), -new Date().getTimezoneOffset()));
   const own = ev && ARTS.filter(a => a.season === ev.season);
-  if (own?.length && Math.random() < 0.5) return own[Math.floor(Math.random() * own.length)];
+  // while an event runs, its own loading screen is the only one
+  if (own?.length) return own[Math.floor(Math.random() * own.length)];
   const all = ARTS.filter(a => !a.season);
   return all[Math.floor(Math.random() * all.length)];
 }
