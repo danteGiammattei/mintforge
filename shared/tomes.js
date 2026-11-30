@@ -116,7 +116,7 @@ export const TOMES = [
   },
   {
     id: "grimoire", name: "THE CELESTIAL TESTAMENT", tier: 6,
-    look: { leather: "#2a2348", trim: "#f0d070", emblem: "halo" },
+    look: { leather: "#3e2a5e", trim: "#f0c060", emblem: "halo" },
     pages: [
       { id: "halo",       name: "THE HALO",          tier: 4, strokes: [ring(0.5, 0.5, 0.24, 28), ...rays(0.5, 0.5, 0.32, 0.46, 12)] },
       { id: "providence", name: "THE ALL-SEEING EYE", tier: 5, strokes: [poly(0.5, 0.56, 0.46, 3), [...arc(0.5, 0.64, 0.2, Math.PI, TAU, 14, 0.1), ...arc(0.5, 0.64, 0.2, 0, Math.PI, 14, 0.1).slice(1)], ring(0.5, 0.64, 0.05, 10), line([0.5, 0.06], [0.5, 0.0]), line([0.4, 0.14], [0.3, 0.06]), line([0.6, 0.14], [0.7, 0.06])] },

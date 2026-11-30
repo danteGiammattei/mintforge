@@ -36,7 +36,7 @@ const PAINT = { w: 816, h: 1456, plinth: 976, cx: 408 };
 const ART = { hall: null, covers: {}, asked: new Set() };
 const loadImg = (src, done) => { if (typeof Image === "undefined") return; const im = new Image(); im.onload = () => done(im); im.src = src; };
 loadImg("/scenes/lectern.webp", im => { ART.hall = im; });
-const PAINTED = new Set(["primer", "hedge", "stars", "ember", "almanac", "lantern_book"]);
+const PAINTED = new Set(["primer", "hedge", "stars", "ember", "grimoire", "almanac", "lantern_book"]);
 function paintedCover(t, own) {
   if (!PAINTED.has(t.id)) return null;
   if (!ART.asked.has(t.id)) {

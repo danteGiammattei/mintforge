@@ -81,8 +81,8 @@ prompt so every cover is the same object; only `[COVER]` changes.
 | The Star Chart | deep midnight blue leather scattered with tiny silver stars, silver corners, a silver eight-pointed star emblem in the centre | yes |
 | The Ember Codex | scorched dark red leather with glowing orange cracks, blackened iron corners, a flame emblem glowing orange in the centre | yes |
 | The Celestial Testament | deep midnight violet leather inlaid with fine gold constellation lines, ornate gold corners, a radiant gold sunburst halo emblem in the centre with long thin rays, a small pair of gold feathered wings forming the clasp, a soft holy glow | |
-| The Winter Almanac (event) | deep crimson leather dusted with frost and a ridge of snow along the top edge, gold corners, small icicles hanging from a silver clasp, a gold pine tree emblem topped with a tiny star, a sprig of holly with red berries tucked under the clasp | redo |
-| The Book of Lanterns (event) | lacquer red leather with a gold cloud scrollwork border, gold corners shaped like curling clouds, a red silk tassel with a gold coin hanging from the gold clasp, a glowing gold paper lantern emblem in the centre | redo |
+| The Winter Almanac (event) | deep crimson leather dusted with frost and a ridge of snow along the top edge, gold corners, small icicles hanging from a silver clasp, a gold pine tree emblem topped with a tiny star, a sprig of holly with red berries tucked under the clasp | yes |
+| The Book of Lanterns (event) | lacquer red leather with a gold cloud scrollwork border, gold corners shaped like curling clouds, a red silk tassel with a gold coin hanging from the gold clasp, a glowing gold paper lantern emblem in the centre | yes |
 
 The event covers in the game now are placeholders until the more
 themed ones above are made. Keep each tome's colours as listed: the
