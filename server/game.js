@@ -29,7 +29,7 @@ import {
   inkFor, wellOf, dailyGift, cleanName, nameAllowed, localDay, clampTz, placeAstral, MAX_RARITY,
 } from "../shared/economy.js";
 import { heldSigns } from "./signs.js";
-import { TOMES, pageOf, tomeFromChest, cravedPage } from "../shared/tomes.js";
+import { TOMES, pageOf, tomeFromChest, cravingFor, keepCravingStmt } from "../shared/tomes.js";
 import { eventOn, eventChest, eventChestHolds, eventById, SEASONS, RELICS, relicOf } from "../shared/events.js";
 import { mkCoin, coinValue, deriveRarity } from "../src/lib/coin.js";
 import { FRAMES, PREMIUM_TITLES } from "../src/lib/data.js";
@@ -81,7 +81,7 @@ async function seal(db, pid, body, { now, rand, tz }) {
   if (!a) throw new Refusal("Nothing to seal");
 
   const [ps, held] = await Promise.all([
-    db.prepare(`SELECT last_seal_at, seal_nonce, seal_count, recent_sigs, well_level, tomes, owned_titles FROM player_state WHERE player_id = ?1`).bind(pid).first(),
+    db.prepare(`SELECT last_seal_at, seal_nonce, seal_count, recent_sigs, well_level, tomes, owned_titles, stats FROM player_state WHERE player_id = ?1`).bind(pid).first(),
     db.prepare(`SELECT COUNT(*) AS n FROM scrolls WHERE player_id = ?1`).bind(pid).first(),
   ]);
   if (a.ink > inkFor(ps.well_level) * SCRIBE.inkSlack) throw new Refusal("More ink than your well holds");
@@ -100,9 +100,11 @@ async function seal(db, pid, body, { now, rand, tz }) {
   if (!claim.meta.changes) throw new Refusal("The wax is still warm", 429);
 
   const nonce = ps.seal_nonce || (u32(rand) || 1);
+  const crave = cravingFor(parseObj(ps.stats), localDay(now, tz), pid, owned);
+  if (crave.keep) await keepCravingStmt(db, pid, crave.keep).run();
   const recent = parseList(ps.recent_sigs);
   const r = rollScroll(a, recent, sealSalt(nonce, ps.seal_count), {
-    craved: (w => !!w && w.tome === body.tome && w.page === page.id)(cravedPage(localDay(now, tz), pid, owned)),
+    craved: !!crave.want && crave.want.tome === body.tome && crave.want.page === page.id,
     // the client stamps its own strokes, so never believe more drawing
     // time than has really passed since the last seal
     maxMs: ps.last_seal_at ? now - ps.last_seal_at + 1000 : Infinity,
@@ -667,12 +669,12 @@ async function gamble(db, pid, body, { now, rand }) {
 
 /* ─── dispatch ────────────────────────────────────────────────────── */
 
-const ACTIONS = { seal, offer, visit, open, brush, sell, gamble, forge, restrike, engrave, fuse, well, stall, buy, auctions, list, bid, withdraw, board, post, unpost, report, ranks };
+const ACTIONS = { seal, offer, visit, open, brush, sell, gamble, forge, restrike, engrave, fuse, well, stall, buy, auctions, list, bid, withdraw, ranks };
 /* Actions that only look: they change nothing of the player's, so they
  * take no op id and send back no state, only their result. (One that
  * finds it did change something after all, as the auction listing does
  * when it settles a sale, says so with `_state` and gets the state.) */
-const READS = new Set(["stall", "auctions", "board", "ranks"]);
+const READS = new Set(["stall", "auctions", "ranks"]);
 
 export async function act(db, pid, body, { now = Date.now(), rand = cryptoRand, tz = 0 } = {}) {
   const fn = body && typeof body.action === "string" && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : null;

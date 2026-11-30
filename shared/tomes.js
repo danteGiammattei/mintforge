@@ -146,6 +146,20 @@ export function cravedPage(day, pid, owned) {
   return pages[(h >>> 0) % pages.length];
 }
 
+/* Today's craving, kept: cravedPage reckons it from the tomes owned, so a
+ * tome found mid-day would move it. Once reckoned for a day it is kept in
+ * the player's stats ({ d, t, p }) and stands until the day turns, unless
+ * its tome is somehow no longer theirs. Returns the page, and `keep`: the
+ * value to store when it was reckoned afresh (else null). */
+export function cravingFor(stats, day, pid, owned) {
+  const c = stats?.crave;
+  if (c && c.d === day && owned.includes(c.t) && pageOf(c.t, c.p, owned)) return { want: { tome: c.t, page: c.p }, keep: null };
+  const want = cravedPage(day, pid, owned);
+  return { want, keep: want ? { d: day, t: want.tome, p: want.page } : null };
+}
+export const keepCravingStmt = (db, pid, keep) =>
+  db.prepare(`UPDATE player_state SET stats = json_set(COALESCE(stats, '{}'), '$.crave', json(?2)) WHERE player_id = ?1`).bind(pid, JSON.stringify(keep));
+
 /* Which tome a chest of `tier` holds, if any: one the player lacks, no
  * rarer than the chest, the chest's own rarity likelier. */
 export function tomeFromChest(tier, owned, chance, rand) {

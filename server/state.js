@@ -14,7 +14,7 @@ import { levelOf, leanOf, inkFor, dailyGift, dailyStreak, dailyWait, localDay, s
 import { settleOne, takeNotes } from "./auction.js";
 import { SCRIBE, ASTRAL, CABINET_SCORE, METAL_SETS } from "../shared/tuning.js";
 import { heldSigns } from "./signs.js";
-import { STARTER, cravedPage } from "../shared/tomes.js";
+import { STARTER, cravingFor, keepCravingStmt } from "../shared/tomes.js";
 import { eventOn, RELICS, relicOf } from "../shared/events.js";
 import { FRAMES, TITLES, TITLE_LEVELS, titleByLabel, currentTitle } from "../src/lib/data.js";
 import { Refusal } from "./http.js";
@@ -197,6 +197,10 @@ export async function loadState(db, pid, now = Date.now(), tz = 0, region = null
   const setBonus = await paySets(db, pid, ps, all);
   const auctionNotes = notesR.results?.[0]?.n ? await takeNotes(db, pid) : [];
   const stats = parseObj(ps.stats);
+  // what he wants today, kept for the day once reckoned (shared/tomes.js)
+  const { want: craving, keep: crave } = cravingFor(stats, localDay(now, tz), pid, tomesOf(ps.tomes));
+  if (crave) await keepCravingStmt(db, pid, crave).run();
+  delete stats.crave;
   // a gift from the house (given by hand, e.g. migrations/028), told once
   let houseGift = null;
   if (stats.houseGift) {
@@ -243,7 +247,7 @@ export async function loadState(db, pid, now = Date.now(), tz = 0, region = null
     stats,
     gifts: parseList(ps.gifts).length,
     sealReadyIn: Math.max(0, SCRIBE.cooldownMs - (now - (ps.last_seal_at || 0))),
-    craving: cravedPage(localDay(now, tz), pid, tomesOf(ps.tomes)),
+    craving,
     // the event running on the player's calendar today (shared/events.js), or null
     event: (e => e && { id: e.id, name: e.name, season: e.season, to: e.to })(eventOn(localDay(now, tz))),   // the page he wants today: { tome, page }
     // star signs paid for just now, for the popup
