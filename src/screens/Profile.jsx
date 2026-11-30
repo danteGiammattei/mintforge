@@ -5,7 +5,7 @@ import { useGame } from "../lib/GameContext.js";
 import { useUi } from "../ui/Overlay.jsx";
 import { feel, isMuted, setMuted } from "../lib/feel.js";
 import { unlockedTitles, coinRarity } from "../lib/coin.js";
-import { journalCounts, cabinetScore, setsDone } from "../../shared/economy.js";
+import { journalCounts, cabinetScore, setsDone, profileRecord } from "../../shared/economy.js";
 import { FRAMES, titleById, TITLES, TITLE_LEVELS } from "../lib/data.js";
 import CoinModal from "../components/CoinModal.jsx";
 import CabinetFrame, { gradeInk } from "../components/CabinetFrame.jsx";
@@ -191,7 +191,7 @@ function You({ g }) {
   return (
     <>
       <section className="panel" style={{ overflow: "hidden" }} aria-label="Your profile, as others see it">
-        <PublicProfile sets={setsDone(g.journal, g.coins.filter(c => !c.relic).map(c => `${c.metalIdx}:${coinRarity(c)}`))} festive={g.event ? SEASONS[g.event.season]?.look : null} relics={g.coins.filter(c => c.relic).map(c => c.relic)} cabFrame={g.cabFrame} frame={g.frame} fx={g.profileFx} username={g.username} level={g.level} title={g.selectedTitle} bio={g.bio}
+        <PublicProfile record={profileRecord(g.stats)} sets={setsDone(g.journal, g.coins.filter(c => !c.relic).map(c => `${c.metalIdx}:${coinRarity(c)}`))} festive={g.event ? SEASONS[g.event.season]?.look : null} relics={g.coins.filter(c => c.relic).map(c => c.relic)} cabFrame={g.cabFrame} frame={g.frame} fx={g.profileFx} username={g.username} level={g.level} title={g.selectedTitle} bio={g.bio}
                        coins={g.coins.length} kinds={journalCounts(g.journal).kinds} shiny={g.coins.filter(c => c.shiny).length}
                        signs={[...new Set(g.coins.filter(c => c.sign != null).map(c => c.sign))]}
                        tomes={g.tomes}

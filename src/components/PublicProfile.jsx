@@ -17,7 +17,7 @@ import { TomeCover } from "./TomeCover.jsx";
  * so what you see of yourself is what they see. */
 export const KINDS_TOTAL = METALS.length * (MAX_RARITY + 1);
 
-export default function PublicProfile({ sets = [], festive = false, relics = [], cabFrame = null, frame, fx = null, username, level, title, bio, coins, kinds, shiny, signs = [], tomes = ["primer"], cabinet, showcase, onCoin, empty, children }) {
+export default function PublicProfile({ sets = [], festive = false, relics = [], cabFrame = null, frame, fx = null, username, level, title, bio, coins, kinds, shiny, signs = [], tomes = ["primer"], cabinet, showcase, onCoin, empty, record = null, children }) {
   return (
     // a profile effect is worn over the banner and behind everything else
     <div style={{ position: "relative" }}>
@@ -61,6 +61,20 @@ export default function PublicProfile({ sets = [], festive = false, relics = [],
           </CabinetFrame>
         ) : empty}
         {festive === "winter" && <Hearth relics={relics}/>}
+        {/* the record: all-time counts (shared/economy.js profileRecord) */}
+        {record && (
+          <section className="panel" style={{ padding: 8 }} aria-label="Record">
+            <span className="t-label">RECORD</span>
+            <dl style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "6px 12px", margin: "8px 0 0" }}>
+              {record.map(([k, v]) => (
+                <div key={k} className="between" style={{ gap: 8, minWidth: 0 }}>
+                  <dt className="t-label" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{k}</dt>
+                  <dd className="t-plain" style={{ margin: 0, color: "var(--bone)" }}>{typeof v === "number" ? v.toLocaleString() : v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
         {children}
       </div>
     </div>

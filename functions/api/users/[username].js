@@ -1,7 +1,7 @@
 import { json, bad, getAuth } from "../_utils.js";
 import { currentTitle } from "../../../src/lib/data.js";
 import { journalOut, tomesOf } from "../../../server/state.js";
-import { journalCounts, cabinetScore, setsDone } from "../../../shared/economy.js";
+import { journalCounts, cabinetScore, setsDone, profileRecord } from "../../../shared/economy.js";
 import { deriveRarity } from "../../../src/lib/coin.js";
 
 /* GET /api/users/:username
@@ -68,6 +68,7 @@ export async function onRequestGet({ request, env, params }) {
     sets: (() => { try { return setsDone(JSON.parse(player.journal || "{}"), allCoins.filter(c => !c.dusty && !c.relic).map(c => `${c.metal_idx}:${c.rarity ?? 0}`)); } catch { return []; } })(),
     cabFrame: (() => { try { const f = JSON.parse(player.stats || "{}").cabFrame; return Number.isInteger(f) ? f : null; } catch { return null; } })(),
     createdAt: player.created_at,
+    record: (() => { try { return profileRecord(JSON.parse(player.stats || "{}")); } catch { return profileRecord(); } })(),
     isSelf: player.id === auth.player.id,
     isFriend: !!friendRow,
     coinCount: allCoins.length,

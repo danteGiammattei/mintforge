@@ -207,7 +207,14 @@ async function flip(db, pid, body, now) {
       `UPDATE war_tables SET round = round + 1, deck = ?3, log = ?4, status = ?5, winner_id = ?6, settle = ?7, updated_at = ?8
         WHERE id = ?1 AND round = ?2 AND status = 'playing'`
     ).bind(t.id, t.round, JSON.stringify(dealt.deck), JSON.stringify(log), done ? "done" : "playing", winner, done ? nonce : null, now),
-    ...(done ? [release(db, t, "host", winner, nonce, now), release(db, t, "guest", winner, nonce, now)] : []),
+    ...(done ? [release(db, t, "host", winner, nonce, now), release(db, t, "guest", winner, nonce, now),
+      // the record on both profiles: one more duel each, one more won for the winner
+      db.prepare(
+        `UPDATE player_state SET stats = json_set(COALESCE(stats, '{}'),
+            '$.duels', COALESCE(json_extract(stats, '$.duels'), 0) + 1,
+            '$.duelsWon', COALESCE(json_extract(stats, '$.duelsWon'), 0) + (player_id = ?3))
+          WHERE player_id IN (?1, ?2) AND EXISTS (SELECT 1 FROM war_tables WHERE id = ?4 AND settle = ?5)`
+      ).bind(t.host_id, t.guest_id, winner, t.id, nonce)] : []),
   ]);
   if (done && out[0].meta.changes) {
     const won = parse(winner === t.host_id ? t.guest_coin : t.host_coin);
