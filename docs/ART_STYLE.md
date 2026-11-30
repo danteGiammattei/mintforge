@@ -49,6 +49,44 @@ If they drift to 3D or photoreal, raise it to 300.
 | The Vault | an immense cathedral-like underground treasury, stone pillars vanishing into darkness, mountains of coins and chests, one great pile lit by a shaft of light from far above, a tiny figure with a lantern at its foot |
 | The Long Night | a snow-buried mountain town of tall narrow stone houses under heavy falling snow at night, every window dark except one tavern pouring light onto the snow, a wreath on its door, a tiny cloaked figure walking up the path |
 
+## Scenes in the game (not loading screens)
+
+Same prompt and settings. These sit behind the game's own pixel art, so
+they leave room for it.
+
+| Screen | `[SCENE]` | `[WARM LIGHT]` |
+|---|---|---|
+| The lectern | the inside of a ruined moonlit temple seen straight down its nave, broken stone arches one inside the next receding to a far arch open to a starry night sky, mossy cracked flagstone floor, crumbling columns on both sides, a single weathered white marble plinth standing empty in the middle of the lower third, nothing on top of the plinth, open dark space above it, symmetrical composition, no figures | a faint warm gold glow falling on the empty plinth top |
+
+The lectern's plinth should land in the middle, its top a little below
+halfway down: the game floats the tome just above it and writes the
+tome's name in the space above that.
+
+## Tome covers
+
+One object, flat on to the camera, on black, so it can be cut out and
+brought down to the game's cover size. Settings as above but `--sw 100`
+(the reference is a scene; a cover only wants its brushwork) and
+`--ar 4:5`.
+
+```
+2D hand-painted pixel art illustration, the front cover of a single closed ancient tome seen perfectly straight on, flat and centered, filling the frame, [COVER], isolated on a pure black background, high detail pixel art --ar 4:5 --s 150 --sw 100 --no 3d render, voxel, cgi, photorealistic, perspective, angled, hands, table, scenery, open book, pages, text, letters, border
+```
+
+| Tome | `[COVER]` |
+|---|---|
+| The Primer | worn brown leather, simple brass corner caps and a brass clasp on the right edge, a single brass eye emblem in the centre |
+| The Hedge Book | moss green leather with tooled vines, pale green bronze corners, a leaf emblem in the centre, a sprig of dried herbs tucked under the clasp |
+| The Star Chart | deep midnight blue leather scattered with tiny silver stars, silver corners, a silver eight-pointed star emblem in the centre |
+| The Ember Codex | scorched dark red leather with glowing orange cracks, blackened iron corners, a flame emblem glowing orange in the centre |
+| The Elder Grimoire | near-black purple leather, bone and green metal corners, a toothed maw emblem with faint green glow in the centre, chained shut with a small chain |
+| The Winter Almanac | deep crimson leather edged with frost, gold corners, a gold pine tree emblem in the centre |
+| The Book of Lanterns | lacquer red leather with gold trim, gold corners, a gold paper lantern emblem in the centre |
+
+For the covers `[WARM LIGHT]` is not used; the emblem is the light.
+Keep each tome's colours as listed: the game's glow, aura and spine
+colours follow them (shared/tomes.js `look`).
+
 ## Into the game
 
 1. Upscale the keeper in Midjourney and download it.
