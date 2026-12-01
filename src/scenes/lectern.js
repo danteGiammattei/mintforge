@@ -52,20 +52,31 @@ function spreadCover(t) {
   return A.tinted[t.id];
 }
 const PAINTED = new Set(["primer", "hedge", "stars", "ember", "grimoire", "almanac", "lantern_book"]);
-function paintedCover(t, own) {
-  if (!PAINTED.has(t.id)) return null;
-  if (!ART.asked.has(t.id)) {
-    ART.asked.add(t.id);
-    loadImg(`/tomes/${t.id}.png`, im => {
+// all of them asked for at once, as soon as the game loads, so a tome is
+// never first seen in its old drawn cover. Each is trimmed to the book
+// (even sides, so it halves exactly to its closed size).
+function askCover(id) {
+  if (ART.asked.has(id)) return;
+  ART.asked.add(id);
+  loadImg(`/tomes/${id}.png`, im => {
       const dim = document.createElement("canvas"); dim.width = im.width; dim.height = im.height;   // a locked one, in shadow
       const c = dim.getContext("2d"); c.drawImage(im, 0, 0);
       c.globalCompositeOperation = "source-atop"; c.fillStyle = "rgba(10,12,18,0.62)"; c.fillRect(0, 0, im.width, im.height);
-      ART.covers[t.id] = { lit: im, dim };
-    });
-  }
-  const a = ART.covers[t.id];
-  return a ? (own ? a.lit : a.dim) : null;
+      ART.covers[id] = { lit: im, dim };
+  });
 }
+for (const id of PAINTED) askCover(id);
+// a tome's painted cover; "wait" while it is still on its way (draw nothing
+// then, rather than flash the old cover); null for a tome with none
+function paintedCover(t, own) {
+  if (!PAINTED.has(t.id)) return null;
+  askCover(t.id);
+  const a = ART.covers[t.id];
+  return a ? (own ? a.lit : a.dim) : "wait";
+}
+// the closed book's rectangle: a painted cover at half its size (exactly,
+// pixel for pixel), a drawn one at CLOSED
+const closedSize = c => c && c.width > 40 ? { w: c.width / 2, h: c.height / 2 } : CLOSED;
 
 // night stone, darkest to lit; moss; the sky; the plinth's old marble
 const ST = ["#07080c", "#0e1117", "#161b23", "#1f2630", "#2b3440", "#3c4654", "#55606e"];
@@ -259,13 +270,16 @@ export function mount(cv, bus) {
 
   /* ─── the book ────────────────────────────────────────────────────── */
   function drawClosed() {
-    const t = tome(), own = has(), cover = paintedCover(t, own) || tomeCover(t, own);
-    const x = Math.round(W / 2 - CLOSED.w / 2), y = own ? BOOK_Y - CLOSED.h + bob() : PLINTH_Y - CLOSED.h - 4;
-    if (own) ctx.drawImage(halo(CLOSED.w, CLOSED.h, t.look.trim, 12), x - 12, y - 12);
-    drawCover(cover, x, y, CLOSED.w, CLOSED.h);
-    if (!own) {                                                            // chained shut
-      for (let i = 0; i < CLOSED.w + 10; i += 4) {
-        const a = [x - 5 + i, y + 12 + i * 0.6], b = [x - 5 + i, y + CLOSED.h - 12 - i * 0.6];
+    const t = tome(), own = has(), p = paintedCover(t, own), cover = p === "wait" ? null : p || tomeCover(t, own);
+    const { w: cw, h: ch } = closedSize(cover);
+    const x = Math.round(W / 2 - cw / 2), y = own ? BOOK_Y - ch + bob() : PLINTH_Y - ch - 4;
+    if (cover) {
+      if (own) ctx.drawImage(halo(cw, ch, t.look.trim, 12), x - 12, y - 12);
+      drawCover(cover, x, y, cw, ch);
+    }
+    if (cover && !own) {                                                   // chained shut
+      for (let i = 0; i < cw + 10; i += 4) {
+        const a = [x - 5 + i, y + 12 + i * 0.6], b = [x - 5 + i, y + ch - 12 - i * 0.6];
         for (const [cx, cy] of [a, b]) { plot(cx, cy, 3, 2, (i / 4) % 2 ? "#5e5a52" : "#8e8a80"); plot(cx, cy + 2, 3, 1, "#2a2722"); }
       }
     }
@@ -279,18 +293,22 @@ export function mount(cv, bus) {
   }
   // a cover at any size: a painted one smoothly, a drawn one pixel for pixel
   function drawCover(cover, x, y, w, h) {
-    const painted = cover.width > 40;
-    ctx.imageSmoothingEnabled = painted; if (painted) ctx.imageSmoothingQuality = "high";
+    if (!cover) return;
+    // a painted one exactly halved is drawn pixel for pixel (crisp, solid
+    // edges); at any other size, while it flies, smoothly
+    const painted = cover.width > 40, exact = Math.abs(cover.width - 2 * Math.round(w)) < 1 && Math.abs(cover.height - 2 * Math.round(h)) < 1;
+    ctx.imageSmoothingEnabled = painted && !exact; if (painted) ctx.imageSmoothingQuality = "high";
     ctx.drawImage(cover, Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
     ctx.imageSmoothingEnabled = false;
   }
   // the closed book flying between its place over the plinth (k 0) and the
   // front, where it opens as the right half of the spread (k 1)
   const HALF = SPREAD.w - (SPINE - SPREAD.x);
-  function flyRect(k) {
-    const x0 = W / 2 - CLOSED.w / 2, y0 = BOOK_Y - CLOSED.h, x1 = SPINE + 1, y1 = BOOK_Y - SPREAD.h;
+  function flyRect(k, cover) {
+    const c = closedSize(cover);
+    const x0 = W / 2 - c.w / 2, y0 = BOOK_Y - c.h, x1 = SPINE + 1, y1 = BOOK_Y - SPREAD.h;
     const lift = Math.sin(k * Math.PI) * 14;                 // up and toward you, in an arc
-    return { x: lerp(x0, x1, k), y: lerp(y0, y1, k) - lift, w: lerp(CLOSED.w, HALF, k), h: lerp(CLOSED.h, SPREAD.h, k) };
+    return { x: lerp(x0, x1, k), y: lerp(y0, y1, k) - lift, w: lerp(c.w, HALF, k), h: lerp(c.h, SPREAD.h, k) };
   }
   function arrow([x, y, w, h], label, on) {
     plot(x, y, w, h, on ? ST[3] : ST[2]); plot(x, y, w, 1, on ? ST[5] : ST[3]); plot(x, y + h - 1, w, 1, ST[0]);
@@ -420,10 +438,10 @@ export function mount(cv, bus) {
     else if (S.phase === "opening") {
       S.pt++;
       const T = quick ? 1 : OPEN_T;
-      const cover = paintedCover(tome(), true) || tomeCover(tome(), true);
+      const pc = paintedCover(tome(), true), cover = pc === "wait" ? null : pc || tomeCover(tome(), true);
       if (S.pt < FLY && !quick) {
         // it lifts off its place and flies to the front, growing
-        const r = flyRect(ease(S.pt / FLY));
+        const r = flyRect(ease(S.pt / FLY), cover);
         ctx.globalAlpha = 0.5; ctx.drawImage(halo(Math.round(r.w), Math.round(r.h), tome().look.trim, 12), Math.round(r.x) - 12, Math.round(r.y) - 12); ctx.globalAlpha = 1;
         drawCover(cover, r.x, r.y, r.w, r.h);
       } else if (S.pt < FLY + SWING && !quick) {
@@ -450,7 +468,7 @@ export function mount(cv, bus) {
       if (v >= 1) { S.page = S.next; S.phase = "open"; bus.choose(tome().id, S.page); }
     } else if (S.phase === "closing") {
       S.pt++;
-      const cover = paintedCover(tome(), true) || tomeCover(tome(), true);
+      const pc = paintedCover(tome(), true), cover = pc === "wait" ? null : pc || tomeCover(tome(), true);
       if (quick || S.pt >= CLOSE_T) S.phase = "closed";
       else if (S.pt < SWING) {
         // the cover swings shut over the spread
@@ -459,7 +477,7 @@ export function mount(cv, bus) {
         drawCover(cover, SPINE + 1, BOOK_Y - SPREAD.h, HALF * u, SPREAD.h);
       } else {
         // and it flies back to its place over the plinth
-        const r = flyRect(1 - ease((S.pt - SWING) / FLY));
+        const r = flyRect(1 - ease((S.pt - SWING) / FLY), cover);
         drawCover(cover, r.x, r.y, r.w, r.h);
       }
     }
